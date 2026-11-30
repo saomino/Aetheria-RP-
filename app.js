@@ -1284,6 +1284,8 @@
     const table = CFG_DES.RACES_PROPOSEES || {};
     let c = " " + cle.replace(/[-_'’()\/,.]/g, " ").replace(/\s+/g, " ").trim() + " ";
     for (const [alias, vrai] of Object.entries(CFG_DES.ALIAS_RACES || {})) if (c.includes(" " + alias + " ")) c += " " + vrai + " ";
+  // homme-bête : le profil dépend de l'espèce animale citée (loup, ours, tigre…)
+  if (c.includes(" hybride humain bete ")) for (const [mot, esp] of Object.entries(CFG_DES.ESPECES_BETES || {})) if (c.includes(" " + mot + " ") || c.includes(" " + mot + "s ")) { c += " hybride humain bete " + esp + " "; break; }
     let best = null;
     for (const [nom, v] of Object.entries(table)) {
       const n = normal(nom).replace(/[-_'’]/g, " ").trim();
