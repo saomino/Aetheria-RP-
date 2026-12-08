@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Aetheria</title>
+  <meta name="arena-release" content="2.3">
   <meta name="description" content="Aetheria — encyclopédie collaborative d'un univers de RP.">
   <meta name="theme-color" content="#0d1024">
   <meta property="og:title" content="Aetheria">
@@ -14,27 +15,47 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=EB+Garamond:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css?v=2026111801">
-<script>
-  // GitHub garde la page en mémoire jusqu'à 10 minutes : on vérifie s'il existe une version plus récente et on recharge tout seul
-  document.addEventListener("DOMContentLoaded", function () {
-    try {
-      var ici = (document.querySelector('script[src*="app.js?v="]') || {}).src || "";
-      var v = (ici.match(/v=(\d+)/) || [])[1];
-      fetch(location.pathname + "?nocache=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.text(); }).then(function (t) {
-        var n = (t.match(/app\.js\?v=(\d+)/) || [])[1];
-        if (v && n && n !== v && !sessionStorage.getItem("maj" + n)) { sessionStorage.setItem("maj" + n, "1"); location.replace(location.pathname + "?v=" + n + location.hash); }
-      }).catch(function () {});
-    } catch (e) {}
-  });
-</script>
-  <link rel="stylesheet" href="arena.css?v=2026120803">
+<link rel="stylesheet" href="arena.css?v=2026120803">
 </head>
 <body>
   <header id="entete"></header>
-  <main id="app" class="chargement"><div class="vide"><div class="vide-ic">✧</div><p>Chargement…</p></div></main>
+  <main id="app" class="chargement"><div class="vide"><div class="vide-ic">✧</div><p id="aetheria-startup">Chargement…</p></div></main>
   <footer class="pied">Aetheria · encyclopédie collaborative</footer>
   <nav class="onglets-bas" id="onglets" aria-label="Navigation"></nav>
 
+  <script>
+    // Afficher une erreur utile au lieu d'un chargement indéfini.
+    (function () {
+      var marker = document.getElementById('aetheria-startup');
+      function diagnostic(message) {
+        if (!marker || !marker.isConnected) return;
+        marker.textContent = message;
+        if (!document.getElementById('aetheria-retry')) {
+          var retry = document.createElement('button');
+          retry.id = 'aetheria-retry'; retry.className = 'btn';
+          retry.textContent = 'Réessayer'; retry.onclick = function () { location.reload(); };
+          marker.parentNode.appendChild(retry);
+        }
+      }
+      window.addEventListener('error', function (e) {
+        var target = e.target;
+        if (target && target.tagName === 'SCRIPT' && target.src) {
+          var name = target.src.split('/').pop().split('?')[0];
+          if (name !== 'arena.js') diagnostic('Impossible de charger ' + name + '. Vérifie ta connexion et réessaie.');
+        } else if (e.message && marker && marker.isConnected) {
+          diagnostic('Erreur de démarrage du site. Réessaie ou signale cette erreur : ' + e.message);
+        }
+      }, true);
+      window.addEventListener('unhandledrejection', function (e) {
+        if (marker && marker.isConnected) diagnostic('Le démarrage du site a échoué. Vérifie la connexion et réessaie.');
+      });
+      setTimeout(function () {
+        if (marker && marker.isConnected && marker.textContent === 'Chargement…') {
+          diagnostic('Le site met trop de temps à répondre (connexion ou base de données). Tu peux réessayer.');
+        }
+      }, 15000);
+    })();
+  </script>
   <script src="config.js?v=2026111801"></script>
   <script>
     // Charge Supabase seulement si le site est configuré
@@ -49,7 +70,55 @@
   <script src="missions.js?v=2026111801"></script>
   <script src="combattant.js?v=2026111801"></script>
   <script src="api.js?v=2026111801"></script>
-  <script src="arena.js?v=2026120903"></script>
+  <script>
+    // Arena est chargée à la demande : elle ne bloque plus le démarrage du wiki.
+    (function () {
+      var pending = null;
+      var bridge = { mount: mount };
+      function getArena() {
+        if (window.AetheriaArena !== bridge && window.AetheriaArena && typeof window.AetheriaArena.mount === 'function' && window.AetheriaArena.version === '2.3') {
+          return Promise.resolve(window.AetheriaArena);
+        }
+        if (pending) return pending;
+        pending = new Promise(function (resolve, reject) {
+          var script = document.createElement('script');
+          var timer;
+          function fail() {
+            clearTimeout(timer);
+            script.onload = script.onerror = null;
+            script.remove();
+            reject(new Error('Le moteur Arena n’a pas pu être chargé.'));
+          }
+          script.src = 'arena-v23.js';
+          script.async = true;
+          script.onload = function () {
+            var engine = window.AetheriaArena;
+            if (!engine || engine === bridge || typeof engine.mount !== 'function' || engine.version !== '2.3') { fail(); return; }
+            clearTimeout(timer); resolve(engine);
+          };
+          script.onerror = fail;
+          timer = setTimeout(fail, 20000);
+          document.head.appendChild(script);
+        }).catch(function (error) { pending = null; throw error; });
+        return pending;
+      }
+      function mount(root) {
+        if (!root || !root.isConnected) return;
+        root.textContent = 'Chargement d’Aetheria Arena…';
+        getArena().then(function (engine) {
+          if (root.isConnected) engine.mount(root);
+        }).catch(function () {
+          if (!root.isConnected) return;
+          root.textContent = 'Arena V2.3 non chargée. Vérifie que arena-v23.js est publié. Le reste du site reste accessible. ';
+          var retry = document.createElement('button');
+          retry.className = 'btn'; retry.textContent = 'Réessayer';
+          retry.onclick = function () { mount(root); };
+          root.appendChild(retry);
+        });
+      }
+      window.AetheriaArena = bridge;
+    })();
+  </script>
   <script src="app.js?v=2026120803"></script>
 </body>
 </html>
