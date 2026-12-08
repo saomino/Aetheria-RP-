@@ -2316,6 +2316,7 @@
      MINI-JEUX : Aetherdle, Qui suis-je ?, Bataille de cartes, Grand Tournoi
      ===================================================================== */
   const JEUX = [
+    ["arena", "⚔️", "Aetheria Arena", "Combat en temps réel en vue de dessus, six héros, duel et bataille en équipe contre le moteur."],
     ["duel", "🥊", "Duel", "Jeu de combat : tes personnages s'affrontent façon Street Fighter, contre l'ordi, à deux ou en ligne."],
     ["rpg", "⚔️", "Aetheria Tactics", "RPG gacha : collectionne les personnages, monte ton équipe de 5 et combats."],
     ["aetherdle", "🔍", "Aetherdle", "Le personnage du jour : devine-le en un minimum d'essais."],
@@ -2356,6 +2357,7 @@
 
   /* ---------- Menu ---------- */
   pages.jeux = async (arg) => {
+    if (arg === "arena") return pages.jeux.arena();
     const [fiches, des] = await Promise.all([majIndexTitres(), api.listerDes().catch(() => ({}))]);
     desJeux = des || {};
     const persos = fiches.filter(estPerso);
@@ -2399,6 +2401,9 @@
       </div>`;
   };
   pages.jeux.apres = (arg) => { if (arg && pages.jeux[arg] && pages.jeux[arg].apres) pages.jeux[arg].apres(); };
+
+  pages.jeux.arena = () => enTete("⚔️", "Aetheria Arena", "Combat en temps réel — version locale V1") + '<div id="arena-zone"></div>';
+  pages.jeux.arena.apres = () => { const zone = $("#arena-zone"); if (window.AetheriaArena) window.AetheriaArena.mount(zone); else zone.textContent = "Le moteur Arena est absent. Vérifie les fichiers installés."; };
 
   /* ---------- Aetherdle ---------- */
   const candidatsDle = (persos) => persos.filter((f) => CHAMPS_JEU.filter(([, re]) => infoPerso(f, re)).length >= 2);
