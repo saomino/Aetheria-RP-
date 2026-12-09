@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Aetheria</title>
-  <meta name="arena-release" content="5.3">
+  <meta name="arena-release" content="5.4">
   <meta name="description" content="Aetheria — encyclopédie collaborative d'un univers de RP.">
   <meta name="theme-color" content="#0d1024">
   <meta property="og:title" content="Aetheria">
@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=EB+Garamond:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css?v=2026111801">
-<link rel="stylesheet" href="arena-v53.css">
+<link rel="stylesheet" href="arena-v54.css">
 </head>
 <body>
   <header id="entete"></header>
@@ -80,7 +80,7 @@
       var pending = null;
       var bridge = { mount: mount };
       function getArena() {
-        if (window.AetheriaArena !== bridge && window.AetheriaArena && typeof window.AetheriaArena.mount === 'function' && window.AetheriaArena.version === '5.3') {
+        if (window.AetheriaArena !== bridge && window.AetheriaArena && typeof window.AetheriaArena.mount === 'function' && window.AetheriaArena.version === '5.4') {
           return Promise.resolve(window.AetheriaArena);
         }
         if (pending) return pending;
@@ -93,11 +93,11 @@
             script.remove();
             reject(new Error('Le moteur Arena n’a pas pu être chargé.'));
           }
-          script.src = 'arena-v53.js';
+          script.src = 'arena-v54.js';
           script.async = true;
           script.onload = function () {
             var engine = window.AetheriaArena;
-            if (!engine || engine === bridge || typeof engine.mount !== 'function' || engine.version !== '5.3') { fail(); return; }
+            if (!engine || engine === bridge || typeof engine.mount !== 'function' || engine.version !== '5.4') { fail(); return; }
             clearTimeout(timer); resolve(engine);
           };
           script.onerror = fail;
@@ -113,7 +113,7 @@
           if (root.isConnected) engine.mount(root);
         }).catch(function () {
           if (!root.isConnected) return;
-          root.textContent = 'Arena V5.3 non chargée. Vérifie que arena-v53.js est publié. Le reste du site reste accessible. ';
+          root.textContent = 'Arena V5.4 non chargée. Vérifie que arena-v54.js est publié. Le reste du site reste accessible. ';
           var retry = document.createElement('button');
           retry.className = 'btn'; retry.textContent = 'Réessayer';
           retry.onclick = function () { mount(root); };
