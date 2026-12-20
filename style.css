@@ -828,3 +828,12 @@ body { padding-bottom: calc(70px + env(safe-area-inset-bottom)); }
 .ae-case.battu { opacity: 0.35; text-decoration: line-through; }
 .arcade-histoire { border: 1px solid var(--bord); border-radius: 10px; padding: 10px; background: var(--nuit-2); }
 .rouge { color: var(--rouge); }
+
+/* ---- Sélecteur de monde (Aetheria / Veltarion) ---- */
+.mondes { display: inline-flex; border: 1px solid var(--or); border-radius: 999px; overflow: hidden; flex-shrink: 0; }
+.monde-btn { background: transparent; color: var(--or); border: 0; padding: 5px 12px; font: 600 0.8rem system-ui, sans-serif; letter-spacing: 0.03em; cursor: pointer; }
+.monde-btn + .monde-btn { border-left: 1px solid var(--or); }
+.monde-btn.actif { background: var(--or); color: #0d1024; }
+.monde-btn:focus-visible { outline: 2px solid var(--or-vif); outline-offset: -2px; }
+@media (max-width: 420px) { .monde-btn { padding: 5px 9px; font-size: 0.75rem; } }
+@media (max-width: 420px) { .logo { font-size: 1.1rem; letter-spacing: 0.04em; } .barre { gap: 8px; } }

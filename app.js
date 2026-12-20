@@ -102,9 +102,11 @@
   }
 
   async function majIndexTitres() {
+    // index des liens [[…]] : toutes les fiches, de tous les mondes (le monde choisi passe en priorité)
+    const toutes = api.listerToutesFiches ? await api.listerToutesFiches() : await api.listerFiches();
     const fiches = await api.listerFiches();
-    indexTitres = new Map(fiches.map((f) => [normal(f.titre), f]));
-    indexParId = new Map(fiches.map((f) => [f.id, f]));
+    indexTitres = new Map([...toutes, ...fiches].map((f) => [normal(f.titre), f]));
+    indexParId = new Map(toutes.map((f) => [f.id, f]));
     return fiches;
   }
 
@@ -124,7 +126,8 @@
     $("#entete").innerHTML = `
       ${api.mode === "demo" ? `<div class="bandeau-demo">Mode démo : rien n'est partagé tant que <code>config.js</code> n'est pas rempli. <button class="lien" id="reset-demo">Tout effacer</button></div>` : ""}
       <div class="barre">
-        <a class="logo" href="#/"><span class="logo-etoile">✧</span>${esc(CFG.NOM_SITE)}</a>
+        <a class="logo" href="#/"><span class="logo-etoile">${esc(CFG.MONDE_ICONE || "✧")}</span>${esc(CFG.NOM_SITE)}</a>
+        ${(CFG.MONDES || []).length > 1 ? `<div class="mondes" role="group" aria-label="Monde">${CFG.MONDES.map((x) => `<button class="monde-btn${x.id === CFG.MONDE ? " actif" : ""}" data-monde="${esc(x.id)}" aria-pressed="${x.id === CFG.MONDE}">${esc(x.nom)}</button>`).join("")}</div>` : ""}
         <div class="compte">
           ${estMembre() ? `<a class="btn btn-or petit" href="#/nouveau">+ Fiche</a>` : !m ? `<a class="btn petit" href="#/connexion">Connexion</a>` : ""}
         </div>
@@ -141,6 +144,13 @@
     $("#onglets").innerHTML = tabs.map(([id, href, ic, nom]) => `<a href="${href}" class="${id === onglet ? "actif" : ""}"><span class="o-ic">${ic}</span><span class="o-nom">${esc(nom)}</span></a>`).join("");
     const r = $("#reset-demo");
     if (r) r.onclick = () => { if (confirm("Effacer tout ce que tu as fait en démo ?")) { api.reinitialiser(); location.hash = "#/"; location.reload(); } };
+    // changer de monde : on mémorise le choix et on recharge (toutes les listes repartent du bon monde)
+    document.querySelectorAll("#entete .monde-btn").forEach((b) => b.onclick = () => {
+      if (b.dataset.monde === CFG.MONDE) return;
+      try { localStorage.setItem("aetheria_monde", b.dataset.monde); } catch (e) {}
+      const u = new URL(location.href); u.searchParams.delete("monde"); u.hash = "#/";
+      location.href = u.toString(); if (u.toString() === location.href) location.reload();
+    });
   }
 
   /* Menu déroulant des catégories */

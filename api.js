@@ -9,6 +9,14 @@
   const CFG = window.AETHERIA_CONFIG;
   const CHAMPS_LISTE = "id,categorie,titre,resume,image_url,infos,annee,galerie,auteur_id,cree_le,modifie_le";
 
+  /* ---- Mondes (Aetheria, Veltarion…) ----
+     Une fiche appartient à un monde (colonne « monde ») ; les catégories partagées (personnages) apparaissent partout.
+     Une fiche sans monde (créée avant les mondes) appartient au premier monde, Aetheria. */
+  const MONDE_DEFAUT = ((CFG.MONDES || [])[0] || {}).id || "aetheria";
+  const mondeActuel = () => CFG.MONDE || MONDE_DEFAUT;
+  const PARTAGEES = CFG.CATEGORIES_PARTAGEES || ["personnages"];
+  const dansLeMonde = (f) => PARTAGEES.includes(f.categorie) || (f.monde || MONDE_DEFAUT) === mondeActuel();
+
   function erreur(e) {
     if (!e) return;
     const msg = (e.message || String(e))
@@ -165,12 +173,19 @@
     }
 
     /* ---- Fiches ---- */
-    async listerFiches(forcer) {
+    /* toutes les fiches, de tous les mondes (liens [[…]] entre mondes) */
+    async listerToutesFiches(forcer) {
       if (this.cache && !forcer) return this.cache;
-      const { data, error } = await this.sb.from("fiches").select(CHAMPS_LISTE).order("titre");
+      let { data, error } = await this.sb.from("fiches").select(CHAMPS_LISTE + ",monde").order("titre");
+      // base pas encore mise à jour (colonne « monde » absente) : tout est dans Aetheria
+      if (error && /monde/i.test(error.message || "")) { this.sansMonde = true; ({ data, error } = await this.sb.from("fiches").select(CHAMPS_LISTE).order("titre")); }
       erreur(error);
       this.cache = data;
       return data;
+    }
+    /* les fiches du monde choisi (+ les personnages, partagés) */
+    async listerFiches(forcer) {
+      return (await this.listerToutesFiches(forcer)).filter(dansLeMonde);
     }
 
     async lireFiche(id) {
@@ -180,7 +195,11 @@
     }
 
     async creerFiche(d) {
-      const { data, error } = await this.sb.from("fiches").insert({ ...nettoyerFiche(d), auteur_id: this.moi.user.id }).select("id").single();
+      if (this.cache === null && this.sansMonde === undefined) await this.listerToutesFiches().catch(() => {});
+      if (this.sansMonde && mondeActuel() !== MONDE_DEFAUT) throw new Error("La base n'est pas encore prête pour " + CFG.NOM_SITE + " : l'admin doit lancer le script SQL des mondes dans Supabase.");
+      const ligne = { ...nettoyerFiche(d), auteur_id: this.moi.user.id };
+      if (!this.sansMonde) ligne.monde = d.monde || mondeActuel();
+      const { data, error } = await this.sb.from("fiches").insert(ligne).select("id").single();
       erreur(error);
       this.cache = null;
       return data.id;
@@ -338,7 +357,7 @@
 
     /* ---- Assistant IA ---- */
     async ia(mode, params = {}) {
-      const { data, error } = await this.sb.functions.invoke("aetheria-ia", { body: { mode, ...params } });
+      const { data, error } = await this.sb.functions.invoke("aetheria-ia", { body: { mode, monde: mondeActuel(), nom_monde: CFG.NOM_SITE, ...params } });
       if (error) {
         let msg = error.message || "Erreur inconnue";
         const statut = error.context && error.context.status;
@@ -455,12 +474,13 @@
     async changerMotDePasse() {}
     async changerPseudo(p) { this.moi.profil.pseudo = p.trim(); this._ecrire(); }
 
-    async listerFiches() {
+    async listerToutesFiches() {
       return this._lire().fiches.map(({ contenu, ...reste }) => reste).sort((a, b) => a.titre.localeCompare(b.titre, "fr"));
     }
+    async listerFiches() { return (await this.listerToutesFiches()).filter(dansLeMonde); }
     async lireFiche(id) { return this._lire().fiches.find((f) => f.id === id) || null; }
     async creerFiche(data) {
-      const f = { ...nettoyerFiche(data), id: "f" + Date.now(), auteur_id: this.moi.user.id, cree_le: new Date().toISOString(), modifie_le: new Date().toISOString() };
+      const f = { ...nettoyerFiche(data), monde: data.monde || mondeActuel(), id: "f" + Date.now(), auteur_id: this.moi.user.id, cree_le: new Date().toISOString(), modifie_le: new Date().toISOString() };
       this._lire().fiches.push(f); this._ecrire(); return f.id;
     }
     async modifierFiche(id, data) {

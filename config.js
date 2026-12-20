@@ -41,5 +41,27 @@ window.AETHERIA_CONFIG = {
       champs: ["Date de la partie", "Participants", "Lieu", "Arc / Campagne"] },
     { id: "regles", nom: "Règles du RP", icone: "§", description: "Règlement, système de jeu et conseils aux joueurs.", adminSeulement: true,
       champs: [] }
-  ]
+  ],
+
+  /* Les mondes du site. Le bouton en haut de l'écran passe de l'un à l'autre.
+     - id : ne plus le changer une fois utilisé (il est écrit dans chaque fiche)
+     - les catégories de CATEGORIES_PARTAGEES sont visibles dans TOUS les mondes */
+  MONDES: [
+    { id: "aetheria",  nom: "Aetheria",  sousTitre: "Encyclopédie du monde & des légendes", icone: "✧" },
+    { id: "veltarion", nom: "Veltarion", sousTitre: "Encyclopédie du monde & des légendes", icone: "✦" }
+  ],
+  CATEGORIES_PARTAGEES: ["personnages"]
 };
+
+/* Monde choisi : ?monde=veltarion dans l'adresse, sinon le dernier choisi, sinon le premier */
+(function (c) {
+  var ids = (c.MONDES || []).map(function (m) { return m.id; });
+  var choix = null;
+  try { var q = (location.search.match(/[?&]monde=([a-z0-9-]+)/) || [])[1]; if (q && ids.indexOf(q) >= 0) { choix = q; localStorage.setItem("aetheria_monde", q); } } catch (e) {}
+  try { if (!choix) { var l = localStorage.getItem("aetheria_monde"); if (l && ids.indexOf(l) >= 0) choix = l; } } catch (e) {}
+  var m = (c.MONDES || []).filter(function (x) { return x.id === (choix || ids[0]); })[0];
+  if (!m) return;
+  c.MONDE = m.id; c.MONDE_ICONE = m.icone || "✧";
+  c.NOM_SITE = m.nom; if (m.sousTitre) c.SOUS_TITRE = m.sousTitre;
+  try { document.title = m.nom; document.documentElement.setAttribute("data-monde", m.id); var pied = document.querySelector(".pied"); if (pied) pied.textContent = m.nom + " · encyclopédie collaborative"; } catch (e) {}
+})(window.AETHERIA_CONFIG);
