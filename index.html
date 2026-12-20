@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=EB+Garamond:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=2026111801">
+  <link rel="stylesheet" href="style.css?v=2026122001">
 <link rel="stylesheet" href="arena-v54.css">
 </head>
 <body>
@@ -56,7 +56,7 @@
       }, 15000);
     })();
   </script>
-  <script src="config.js?v=2026111801"></script>
+  <script src="config.js?v=2026122001"></script>
   <script>
     // Charge Supabase seulement si le site est configuré
     (function () {
@@ -69,7 +69,7 @@
   <script src="mots-des.js?v=2026111801"></script>
   <script src="missions.js?v=2026111801"></script>
   <script src="combattant.js?v=2026111801"></script>
-  <script src="api.js?v=2026111801"></script>
+  <script src="api.js?v=2026122001"></script>
   <script>
     // Reuse the wiki's own Supabase client; no separate server or credentials.
     (function(){ var factory=window.AetheriaAPI; if(!factory || typeof factory.creer !== 'function') return; var original=factory.creer; factory.creer=function(){ var api=original.apply(this,arguments); window.AetheriaArenaRealtime=function(){return api.mode==='supabase'?api.sb:null;}; return api; }; })();
@@ -123,6 +123,6 @@
       window.AetheriaArena = bridge;
     })();
   </script>
-  <script src="app.js?v=2026120803"></script>
+  <script src="app.js?v=2026122001"></script>
 </body>
 </html>

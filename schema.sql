@@ -44,6 +44,11 @@ alter table public.fiches drop constraint if exists galerie_max;
 alter table public.fiches add constraint galerie_max check (jsonb_typeof(galerie) = 'array' and jsonb_array_length(galerie) <= 100);
 
 create index if not exists fiches_categorie_idx on public.fiches (categorie);
+-- Mondes (Aetheria, Veltarion…) : les personnages sont partagés, le reste appartient à un monde
+alter table public.fiches add column if not exists monde text not null default 'aetheria';
+alter table public.fiches drop constraint if exists fiches_monde_format;
+alter table public.fiches add constraint fiches_monde_format check (monde ~ '^[a-z0-9-]{2,40}$');
+create index if not exists fiches_monde_idx on public.fiches (monde);
 create index if not exists fiches_auteur_idx on public.fiches (auteur_id);
 
 -- Moments marquants : un événement écrit une fois, affiché sur la fiche

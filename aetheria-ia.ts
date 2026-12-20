@@ -558,10 +558,18 @@ Deno.serve(async (req) => {
     if (mode === "discord") return await envoyerDiscord(profil, corps);
     if (!["fiche", "global", "question", "des", "scenario", "creer", "corriger", "roues", "rpg", "apparence"].includes(mode)) throw new ErreurIA("Mode inconnu.");
 
-    const [fiches, moments] = await Promise.all([
-      db("fiches?select=id,categorie,titre,resume,infos,contenu,annee,image_url&order=categorie,titre"),
+    // Monde demandé (Aetheria, Veltarion…) : l'IA ne voit que les fiches de ce monde, plus les personnages (partagés)
+    const monde = /^[a-z0-9-]{2,40}$/.test(String(corps.monde || "")) ? String(corps.monde) : "aetheria";
+    const nomMonde = String(corps.nom_monde || "").replace(/[^\p{L}\p{N} '’-]/gu, "").trim().slice(0, 40) || "Aetheria";
+    const champsFiches = "id,categorie,titre,resume,infos,contenu,annee,image_url";
+    const [toutes, tousMoments] = await Promise.all([
+      db(`fiches?select=${champsFiches},monde&order=categorie,titre`).catch(() => db(`fiches?select=${champsFiches}&order=categorie,titre`)),
       db("moments?select=texte,quand,fiches&order=cree_le.desc&limit=300"),
     ]);
+    const fiches = toutes.filter((f) => f.categorie === "personnages" || (f.monde || "aetheria") === monde);
+    const idsMonde = new Set(fiches.filter((f) => f.categorie !== "personnages").map((f) => f.id));
+    const moments = monde === "aetheria" ? tousMoments.filter((m) => !(m.fiches || []).length || (m.fiches || []).some((id) => idsMonde.has(id) || fiches.some((f) => f.id === id)))
+      : tousMoments.filter((m) => (m.fiches || []).some((id) => idsMonde.has(id)));
     if (!fiches.length) throw new ErreurIA("Le wiki est vide : il n'y a rien à analyser.");
 
     let messages, cible = null;
@@ -665,7 +673,9 @@ Deno.serve(async (req) => {
 
     // la préparation du jeu RPG ne compte pas dans la limite du jour
     const compter = mode === "rpg" ? async () => null : await verifierLimite(profil);
-    const rep = await appelerIA(SYSTEME, messages);
+    // le nom du monde dans les consignes (« l'archiviste de Veltarion »…)
+    const versMonde = (t) => nomMonde === "Aetheria" ? t : String(t).replace(/Aetheria/g, nomMonde);
+    const rep = await appelerIA(versMonde(SYSTEME), messages.map((m) => ({ ...m, content: versMonde(m.content) })));
     const texte = rep.texte.trim();
     const restant = await compter();
 
