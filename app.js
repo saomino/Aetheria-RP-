@@ -110,6 +110,24 @@
     return fiches;
   }
 
+  /* ---------------- Icônes (traits fins, couleur du texte) ---------------- */
+  const IC = {
+    accueil: '<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/><path d="M10 19.5v-5h4v5"/>',
+    wiki: '<path d="M4 5.5c2.5-1.2 5.5-1.2 8 0v14c-2.5-1.2-5.5-1.2-8 0z"/><path d="M12 5.5c2.5-1.2 5.5-1.2 8 0v14c-2.5-1.2-5.5-1.2-8 0"/>',
+    des: '<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="9" cy="9" r="1.2" fill="currentColor"/><circle cx="15" cy="15" r="1.2" fill="currentColor"/><circle cx="15" cy="9" r="1.2" fill="currentColor"/><circle cx="9" cy="15" r="1.2" fill="currentColor"/>',
+    roue: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="1.6"/><path d="M12 3.5v7M12 13.5v7M3.5 12h7M13.5 12h7M6 6l4.8 4.8M13.2 13.2 18 18M18 6l-4.8 4.8M10.8 13.2 6 18"/>',
+    jeux: '<path d="M7 8h10a4 4 0 0 1 4 4v1.5a3 3 0 0 1-5.4 1.8L14.5 14h-5l-1.1 1.3A3 3 0 0 1 3 13.5V12a4 4 0 0 1 4-4z"/><path d="M7.5 10.5v3M6 12h3"/><circle cx="16" cy="11" r=".9" fill="currentColor"/><circle cx="17.5" cy="13" r=".9" fill="currentColor"/>',
+    joueurs: '<circle cx="9" cy="8.5" r="3.2"/><path d="M3 19.5c.6-3.3 3-5.2 6-5.2s5.4 1.9 6 5.2"/><circle cx="17" cy="9.5" r="2.5"/><path d="M15.8 14.6c2.6-.4 4.7 1.3 5.2 4.4"/>',
+    moi: '<circle cx="12" cy="8.5" r="3.7"/><path d="M4.5 20c.8-4 3.8-6.3 7.5-6.3s6.7 2.3 7.5 6.3"/>',
+    ia: '<path d="M12 3.5l1.6 4.3 4.4 1.7-4.4 1.7L12 15.5l-1.6-4.3L6 9.5l4.4-1.7z"/><path d="M18.5 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    chercher: '<circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/>',
+    menu: '<circle cx="5.5" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="18.5" cy="12" r="1.3" fill="currentColor"/>',
+    fleche: '<path d="M9 5l7 7-7 7"/>',
+    plume: '<path d="M20 4C11 4 6 10 5 19"/><path d="M5 19c4-1 9-4 11-9"/><path d="M9 13h4"/>',
+  };
+  const icone = (n, cls = "ic") => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n] || ""}</svg>`;
+
   /* ---------------- Interface commune ---------------- */
   function entete() {
     const m = moi();
@@ -123,25 +141,49 @@
       /^\/(joueurs|joueur)/.test(route) ? "joueurs" :
       route.startsWith("/roue") ? "roue" :
       route.startsWith("/jeux") ? "jeux" : "moi";
+    const tabs = [
+      ["accueil", "#/", "accueil", "Accueil"],
+      ["wiki", "#/wiki", "wiki", "Wiki"],
+      ["jeux", "#/jeux", "jeux", "Jeux"],
+      ["des", "#/des", "des", "Dés"],
+      ["roue", "#/roue", "roue", "Roue"],
+      ["joueurs", "#/joueurs", "joueurs", "Joueurs"],
+      ["moi", m ? "#/compte" : "#/connexion", "moi", m && m.profil ? "Mon compte" : "Connexion"],
+    ];
+    const lien = ([id, href, ic, nom]) => `<a href="${href}" class="nav-lien${id === onglet ? " actif" : ""}"${id === onglet ? ' aria-current="page"' : ""}>${icone(ic)}<span>${esc(nom)}</span></a>`;
+    const mondes = (CFG.MONDES || []).length > 1 ? `<div class="mondes" role="group" aria-label="Monde">${CFG.MONDES.map((x) => `<button class="monde-btn${x.id === CFG.MONDE ? " actif" : ""}" data-monde="${esc(x.id)}" aria-pressed="${x.id === CFG.MONDE}">${esc(x.nom)}</button>`).join("")}</div>` : "";
+    const nouveau = estMembre() ? `<a class="btn btn-or nav-creer" href="#/nouveau">${icone("plume")}<span>Nouvelle fiche</span></a>` : !m ? `<a class="btn nav-creer" href="#/connexion">${icone("moi")}<span>Se connecter</span></a>` : "";
     $("#entete").innerHTML = `
       ${api.mode === "demo" ? `<div class="bandeau-demo">Mode démo : rien n'est partagé tant que <code>config.js</code> n'est pas rempli. <button class="lien" id="reset-demo">Tout effacer</button></div>` : ""}
       <div class="barre">
-        <a class="logo" href="#/"><span class="logo-etoile">${esc(CFG.MONDE_ICONE || "✧")}</span>${esc(CFG.NOM_SITE)}</a>
-        ${(CFG.MONDES || []).length > 1 ? `<div class="mondes" role="group" aria-label="Monde">${CFG.MONDES.map((x) => `<button class="monde-btn${x.id === CFG.MONDE ? " actif" : ""}" data-monde="${esc(x.id)}" aria-pressed="${x.id === CFG.MONDE}">${esc(x.nom)}</button>`).join("")}</div>` : ""}
-        <div class="compte">
-          ${estMembre() ? `<a class="btn btn-or petit" href="#/nouveau">+ Fiche</a>` : !m ? `<a class="btn petit" href="#/connexion">Connexion</a>` : ""}
-        </div>
+        <a class="logo" href="#/"><span class="logo-etoile">${esc(CFG.MONDE_ICONE || "✧")}</span><span class="logo-nom">${esc(CFG.NOM_SITE)}</span></a>
+        ${mondes}
+        <a class="barre-chercher" href="#/recherche" aria-label="Rechercher">${icone("chercher")}</a>
+      </div>
+      <div class="nav-laterale">
+        <form class="nav-recherche" id="nav-recherche" role="search">${icone("chercher")}<input type="search" name="q" placeholder="Rechercher…" aria-label="Rechercher une fiche"></form>
+        <nav class="nav-liens" aria-label="Navigation principale">${tabs.map(lien).join("")}<a href="#/ia" class="nav-lien${route.startsWith("/ia") ? " actif" : ""}">${icone("ia")}<span>Assistant IA</span></a></nav>
+        ${nouveau}
+        ${m && m.profil ? `<div class="nav-moi">${esc(m.profil.pseudo || "")}${estAdmin() ? ` <span class="badge-admin">admin</span>` : ""}</div>` : ""}
       </div>`;
-    const tabs = [
-      ["accueil", "#/", "🏠", "Accueil"],
-      ["wiki", "#/wiki", "📚", "Wiki"],
-      ["des", "#/des", "🎲", "Dés"],
-      ["roue", "#/roue", "🎡", "Roue"],
-      ["jeux", "#/jeux", "🎮", "Jeux"],
-      ["joueurs", "#/joueurs", "👥", "Joueurs"],
-      ["moi", m ? "#/compte" : "#/connexion", "👤", m && m.profil ? "Moi" : "Connexion"],
-    ];
-    $("#onglets").innerHTML = tabs.map(([id, href, ic, nom]) => `<a href="${href}" class="${id === onglet ? "actif" : ""}"><span class="o-ic">${ic}</span><span class="o-nom">${esc(nom)}</span></a>`).join("");
+    // barre du bas (téléphone) : 4 essentiels + « Plus »
+    const plusActif = ["roue", "joueurs", "moi"].includes(onglet) || route.startsWith("/ia");
+    $("#onglets").innerHTML = [tabs[0], tabs[1], tabs[2], tabs[3]].map(([id, href, ic, nom]) => `<a href="${href}" class="${id === onglet ? "actif" : ""}">${icone(ic, "o-ic")}<span class="o-nom">${esc(nom)}</span></a>`).join("")
+      + `<button type="button" class="${plusActif ? "actif" : ""}" id="ouvrir-plus" aria-haspopup="true">${icone("menu", "o-ic")}<span class="o-nom">Plus</span></button>`;
+    $("#ouvrir-plus").onclick = () => {
+      const fond = document.createElement("div"); fond.className = "feuille-fond";
+      fond.innerHTML = `<div class="feuille" role="dialog" aria-label="Plus">
+        <div class="feuille-poignee"></div>
+        ${nouveau ? `<div class="feuille-creer">${nouveau}</div>` : ""}
+        <nav class="feuille-liens">${[tabs[4], tabs[5]].map(lien).join("")}<a class="nav-lien" href="#/ia">${icone("ia")}<span>Assistant IA</span></a><a class="nav-lien" href="#/creer-ia">${icone("plume")}<span>Créer un personnage avec l'IA</span></a>${lien(tabs[6])}</nav>
+      </div>`;
+      const fermer = () => { fond.classList.remove("ouvert"); setTimeout(() => fond.remove(), 250); };
+      fond.onclick = (e) => { if (e.target === fond || e.target.closest("a")) fermer(); };
+      document.body.appendChild(fond);
+      requestAnimationFrame(() => fond.classList.add("ouvert"));
+    };
+    const nr = $("#nav-recherche");
+    if (nr) nr.onsubmit = (e) => { e.preventDefault(); const q = nr.q.value.trim(); if (q) location.hash = "#/recherche?q=" + encodeURIComponent(q); };
     const r = $("#reset-demo");
     if (r) r.onclick = () => { if (confirm("Effacer tout ce que tu as fait en démo ?")) { api.reinitialiser(); location.hash = "#/"; location.reload(); } };
     // changer de monde : on mémorise le choix et on recharge (toutes les listes repartent du bon monde)
@@ -170,7 +212,7 @@
   function carte(f, auteurs) {
     const c = catParId(f.categorie);
     const a = auteurs && auteurs.get(f.auteur_id);
-    return `<a class="carte" href="#/f/${encodeURIComponent(f.id)}">
+    return `<a class="carte${f.categorie === "personnages" ? " carte-perso" : ""}" href="#/f/${encodeURIComponent(f.id)}">
       <div class="carte-visuel">${urlSure(f.image_url) ? `<img src="${esc(f.image_url)}" alt="" loading="lazy">` : `<span>${c.icone}</span>`}</div>
       <div class="carte-corps">
         <div class="carte-cat">${esc(c.nom)}</div>
@@ -638,37 +680,60 @@
   /* ---------------- Pages ---------------- */
   const pages = {};
 
+  /* tuiles des catégories (accueil, wiki) */
+  const tuilesCategories = (fiches) => `<div class="tuiles-cats">${CATS.map((c) => {
+    const n = fiches.filter((f) => f.categorie === c.id).length;
+    return `<a class="tuile-cat" href="#/c/${c.id}"><span class="tc-ic">${c.icone}</span><span class="tc-nom">${esc(c.nom)}</span><span class="tc-nb">${n}</span></a>`;
+  }).join("")}</div>`;
+  /* portraits des personnages (défilement horizontal) */
+  const portrait = (f) => `<a class="portrait" href="#/f/${encodeURIComponent(f.id)}">
+      <span class="pt-img">${urlSure(f.image_url) ? `<img src="${esc(f.image_url)}" alt="" loading="lazy">` : `<span class="pt-ini">${esc((f.titre || "?").trim().charAt(0))}</span>`}</span>
+      <span class="pt-nom">${esc(f.titre)}</span></a>`;
+
   pages.accueil = async () => {
     const [fiches, auteurs, moments] = await Promise.all([majIndexTitres(), auteursMap(), api.listerMoments({ limite: 5 })]);
     const recents = [...fiches].sort((a, b) => (b.cree_le || "").localeCompare(a.cree_le || "")).slice(0, 6);
+    const persos = fiches.filter((f) => f.categorie === "personnages").sort((a, b) => (b.modifie_le || "").localeCompare(a.modifie_le || "")).slice(0, 14);
     const m = moi();
+    const actions = [
+      estMembre() ? ["#/nouveau", "plume", "Écrire une fiche", "Personnage, lieu, créature…"] : !m ? ["#/connexion", "moi", "Se connecter", "Pour écrire dans le wiki"] : null,
+      estMembre() ? ["#/creer-ia", "ia", "Créer avec l'IA", "Un personnage cohérent avec le lore"] : null,
+      ["#/ia", "wiki", "Assistant IA", "Questions sur le lore"],
+      ["#/des", "des", "Lancer les dés", "Attaque, défense, soutien"],
+    ].filter(Boolean);
     return `
-      <section class="hero">
-        <div class="hero-etoiles"></div>
+      <section class="accueil-hero">
+        <div class="ah-ciel" aria-hidden="true"></div>
+        <p class="ah-sur">${esc(CFG.MONDE_ICONE || "✧")} Encyclopédie</p>
         <h1>${esc(CFG.NOM_SITE)}</h1>
-        <p class="hero-sous">${esc(CFG.SOUS_TITRE)}</p>
-        <div class="hero-stats"><span><b>${fiches.length}</b> fiche${fiches.length > 1 ? "s" : ""}</span><span><b>${auteurs.size}</b> joueur${auteurs.size > 1 ? "s" : ""}</span></div>
-        <div class="hero-actions">
-          ${estMembre() ? `<a class="btn btn-or" href="#/nouveau">Créer une fiche</a>` : !m ? `<a class="btn btn-or" href="#/connexion">Se connecter</a>` : ""}
-          <a class="btn" href="#/ia">🤖 Assistant IA</a>
-        </div>
+        <p class="ah-sous">${esc(CFG.SOUS_TITRE)}</p>
+        <form class="ah-recherche" id="ah-recherche" role="search">${icone("chercher")}<input type="search" name="q" placeholder="Un personnage, un lieu, une créature…" aria-label="Rechercher dans le wiki"><button class="btn btn-or">Chercher</button></form>
+        <div class="ah-stats"><span><b>${fiches.length}</b> fiche${fiches.length > 1 ? "s" : ""}</span><span><b>${persos.length ? fiches.filter((f) => f.categorie === "personnages").length : 0}</b> personnage${fiches.filter((f) => f.categorie === "personnages").length > 1 ? "s" : ""}</span><span><b>${auteurs.size}</b> joueur${auteurs.size > 1 ? "s" : ""}</span></div>
       </section>
+      <div class="actions-rapides">${actions.map(([h, ic, t, d]) => `<a class="action-rapide" href="${h}">${icone(ic)}<span><b>${esc(t)}</b><small>${esc(d)}</small></span></a>`).join("")}</div>
+      ${persos.length ? `<h2 class="titre-section">Personnages <a class="voir-tout" href="#/c/personnages">Tout voir ${icone("fleche")}</a></h2><div class="defile">${persos.map(portrait).join("")}</div>` : ""}
       <h2 class="titre-section">Explorer le monde</h2>
-      ${choixCategorie(null, fiches)}
-      ${moments.length ? `<h2 class="titre-section">Derniers moments marquants</h2><ol class="journal">${moments.map((m) => htmlMoment(m, auteurs, null)).join("")}</ol>` : ""}
+      ${tuilesCategories(fiches)}
+      ${moments.length ? `<h2 class="titre-section">Moments marquants</h2><ol class="journal">${moments.map((m) => htmlMoment(m, auteurs, null)).join("")}</ol>` : ""}
       <h2 class="titre-section">Derniers ajouts</h2>
       ${recents.length ? `<div class="grille">${recents.map((f) => carte(f, auteurs)).join("")}</div>` : vide("Aucune fiche pour l'instant.")}`;
   };
-  pages.accueil.apres = () => { brancherChoixCategorie(); brancherSuppressionMoments(); };
+  pages.accueil.apres = () => {
+    brancherChoixCategorie(); brancherSuppressionMoments();
+    const f = $("#ah-recherche");
+    if (f) f.onsubmit = (e) => { e.preventDefault(); const q = f.q.value.trim(); location.hash = "#/recherche" + (q ? "?q=" + encodeURIComponent(q) : ""); };
+  };
 
   pages.wiki = async () => {
     const [fiches, auteurs] = await Promise.all([majIndexTitres(), auteursMap()]);
     return `
-      <div class="entete-page"><div><h1><span class="ic-titre">📚</span>Wiki</h1><p class="discret">${fiches.length} fiche${fiches.length > 1 ? "s" : ""} au total</p></div></div>
-      ${estMembre() ? `<a class="carte-ia" href="#/creer-ia"><span class="ci-ic">✨</span><span><b>Créer un personnage avec l'IA</b><br><small>Choisis sa race, son rôle, son royaume… l'IA écrit une fiche cohérente avec le wiki.</small></span><span class="lc-fl">›</span></a>` : ""}
-      <a class="carte-ia" href="#/ia"><span class="ci-ic">🤖</span><span><b>Assistant IA</b><br><small>Pose une question sur le lore, ou fais vérifier la cohérence du wiki.</small></span><span class="lc-fl">›</span></a>
-      <form class="filtres" id="wiki-recherche" role="search"><input type="search" name="q" placeholder="🔍 Rechercher une fiche…"><button class="btn">Chercher</button></form>
-      ${choixCategorie(null, fiches)}
+      <div class="entete-page"><div><p class="sur-titre">Encyclopédie</p><h1>Wiki</h1><p class="discret">${fiches.length} fiche${fiches.length > 1 ? "s" : ""} au total</p></div></div>
+      <form class="filtres" id="wiki-recherche" role="search"><input type="search" name="q" placeholder="Rechercher une fiche…"><button class="btn">Chercher</button></form>
+      ${tuilesCategories(fiches)}
+      <div class="actions-rapides actions-ia">
+        ${estMembre() ? `<a class="action-rapide" href="#/creer-ia">${icone("ia")}<span><b>Créer un personnage avec l'IA</b><small>Race, rôle, royaume… l'IA écrit une fiche cohérente avec le wiki.</small></span></a>` : ""}
+        <a class="action-rapide" href="#/ia">${icone("wiki")}<span><b>Assistant IA</b><small>Une question sur le lore, ou vérifier la cohérence du wiki.</small></span></a>
+      </div>
       <h2 class="titre-section">Toutes les fiches</h2>
       ${fiches.length ? `<div class="grille">${fiches.map((f) => carte(f, auteurs)).join("")}</div>` : vide("Aucune fiche pour l'instant.")}`;
   };
@@ -730,21 +795,22 @@
     return `
       <article class="fiche">
         <div class="fil"><a href="#/wiki">Wiki</a> › <a href="#/c/${c.id}">${esc(c.nom)}</a></div>
-        <header class="fiche-entete">
-          <div>
+        <header class="fiche-entete${urlSure(f.image_url) ? " avec-image" : ""}">
+          ${urlSure(f.image_url) ? `<div class="fe-fond" style="background-image:url('${esc(f.image_url).replace(/'/g, "%27")}')" aria-hidden="true"></div><img class="fe-portrait" src="${esc(f.image_url)}" alt="${esc(f.titre)}">` : ""}
+          <div class="fe-texte">
+            <a class="fe-cat" href="#/c/${c.id}">${c.icone} ${esc(c.nom)}</a>
             <h1>${esc(f.titre)}</h1>
             ${f.resume ? `<p class="fiche-resume">${esc(f.resume)}</p>` : ""}
           </div>
           <div class="fiche-actions">
-            <button class="btn petit btn-or" id="partager">📤 Partager</button>
+            <button class="btn petit btn-or" id="partager">Partager</button>
             ${peutModifier(f) ? `<a class="btn petit" href="#/editer/${encodeURIComponent(f.id)}">Modifier</a><button class="btn petit btn-danger" id="suppr">Supprimer</button>` : ""}
           </div>
         </header>
         <div class="fiche-grille">
-          ${urlSure(f.image_url) || infos.length || f.annee != null ? `
+          ${infos.length || f.annee != null ? `
           <aside class="infobox">
-            ${urlSure(f.image_url) ? `<img src="${esc(f.image_url)}" alt="${esc(f.titre)}">` : ""}
-            <div class="infobox-titre">${c.icone} ${esc(c.nom)}</div>
+            <div class="infobox-titre">En bref</div>
             <dl>
               ${f.annee != null ? `<dt>Année</dt><dd>${esc(f.annee)}</dd>` : ""}
               ${infos.map((i) => `<dt>${esc(i.cle)}</dt><dd>${inline(esc(i.valeur))}</dd>`).join("")}
@@ -2214,7 +2280,7 @@
       ctx.clearRect(0, 0, W, W);
       ctx.save(); ctx.translate(W / 2, W / 2);
       ctx.beginPath(); ctx.arc(0, 0, Rr + 6, 0, Math.PI * 2); ctx.fillStyle = "#e3b866"; ctx.fill();
-      if (!l.length) { ctx.beginPath(); ctx.arc(0, 0, Rr, 0, Math.PI * 2); ctx.fillStyle = "#151a36"; ctx.fill(); ctx.restore(); return; }
+      if (!l.length) { ctx.beginPath(); ctx.arc(0, 0, Rr, 0, Math.PI * 2); ctx.fillStyle = "#14121a"; ctx.fill(); ctx.restore(); return; }
       const n = l.length, P = parts();
       l.forEach((e, i) => {
         const a = (P[i].largeur * Math.PI) / 180, debut = -Math.PI / 2 + (P[i].debut * Math.PI) / 180;
@@ -2225,7 +2291,7 @@
         ctx.strokeStyle = "rgba(13,16,36,0.6)"; ctx.lineWidth = n > 40 ? 1.5 : 3; ctx.stroke();
         ctx.save(); ctx.rotate(debut + a / 2);
         ctx.textAlign = "right"; ctx.textBaseline = "middle";
-        ctx.fillStyle = ["#e3b866", "#7fc8f8", "#f5d08a", "#8fb8de"].includes(coul) ? "#0d1024" : "#ffffff";
+        ctx.fillStyle = ["#e3b866", "#7fc8f8", "#f5d08a", "#8fb8de"].includes(coul) ? "#0b0a0f" : "#ffffff";
         const taille = Math.max(13, Math.min(46, (520 / n + 12) * Math.min(1.6, Math.sqrt(P[i].largeur / (360 / n)))));
         ctx.font = `600 ${taille}px "Cinzel", Georgia, serif`;
         let t = etiquette(e); const max = Rr - 90;
