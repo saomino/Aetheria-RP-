@@ -587,9 +587,10 @@ Règles :
 ${reglesMonde ? `- Règles propres à ce monde :\n${reglesMonde}` : ""}`;
 
 // règles du monde vérifiées sans IA (mots interdits ou à signaler)
+// (mana et instruments : règles de l'ancien RP, Aetheria seulement)
 const REGLES_TEXTE = (monde) => [
-  { re: /\bmana\b/i, gravite: "suggestion", titre: "La fiche parle de mana", detail: "Le RP n'utilise pas de mana ni de fatigue : mieux vaut décrire les limites du pouvoir autrement (durée, conditions, contrecoup…)." },
-  { re: /\b(fl[uû]te|luth|lyre|harpe|violon|tambour|instrument de musique)\b[^.]{0,60}\b(combat|frapp|attaqu|arme|tue)/i, gravite: "risque", titre: "Un instrument de musique utilisé pour combattre", detail: "Règle du RP : personne ne se bat avec un instrument de musique." },
+  ...(monde === "aetheria" ? [{ re: /\bmana\b/i, gravite: "suggestion", titre: "La fiche parle de mana", detail: "L'ancien RP n'utilise pas de mana ni de fatigue : mieux vaut décrire les limites du pouvoir autrement (durée, conditions, contrecoup…)." },
+  { re: /\b(fl[uû]te|luth|lyre|harpe|violon|tambour|instrument de musique)\b[^.]{0,60}\b(combat|frapp|attaqu|arme|tue)/i, gravite: "risque", titre: "Un instrument de musique utilisé pour combattre", detail: "Règle du RP : personne ne se bat avec un instrument de musique." }] : []),
   ...(monde === "veltarion" ? [{ re: /pi[eè]ces? d'or/i, gravite: "risque", titre: "« Pièces d'or » à Veltarion", detail: "Veltarion n'a pas de pièces d'or : Ban Liang (Tianzhou), Dékhar (Nékhar), oboles/kratos/drachmes (Lakonos) ou deniers/sesterces/aurei (Ortherion)." }] : []),
 ];
 
@@ -673,7 +674,7 @@ async function verifierCoherence(profil, corps, fiches, monde, nomMonde) {
     content: `# FICHE À VÉRIFIER${marque(cible)}\n${ficheTexte(cible, true, 60000)}\n\n# FICHES LIÉES\n${liees.map((f) => ficheTexte(f, true, 12000) + marque(f)).join("\n\n") || "(aucune)"}` +
       `\n\n# CANON (faits des autres fiches)\n${canonTxt || "(pas encore de canon enregistré)"}` +
       `\n\n# CONFLITS TROUVÉS PAR LES RÈGLES\n${conflitsAvant.filter((c) => c.gravite !== "suggestion").map((c) => `- ${c.titre} — ${c.detail}`).join("\n") || "(aucun)"}` +
-      `\n\n# CONSIGNE\n${CONSIGNE_COHERENCE(cible, nomMonde, String(corps.regles || "").slice(0, 3000))}`,
+      `\n\n# CONSIGNE\n${CONSIGNE_COHERENCE(cible, nomMonde, fiches.filter((f) => f.categorie === "regles" && f.id !== cible.id).map((f) => `[[${f.titre}]] : ${nettoyer(`${f.resume || ""}\n${f.contenu || ""}`).slice(0, 4000)}`).join("\n\n").slice(0, 12000))}`,
   }];
   const rep = await appelerIA(SYSTEME.replace(/Aetheria/g, nomMonde), messages);
   const o = extraireJSON(rep.texte) || {};
