@@ -548,6 +548,189 @@ async function envoyerDiscord(profil, corps) {
 }
 
 /* ---------- Point d'entrée ---------- */
+
+/* =====================================================================
+   COHÉRENCE DU WIKI (mode "coherence")
+   1. L'IA lit la fiche et en extrait les FAITS (naissance, race, lieu, liens familiaux, pouvoirs…)
+   2. Des RÈGLES fixes comparent ces faits à ceux de toutes les autres fiches (sans IA)
+   3. L'IA compare la fiche aux fiches liées (et au canon de tout le monde) et propose des corrections
+   4. Tout est rangé dans les tables canon_faits et coherence (le site affiche, l'auteur applique ou ignore)
+   Une fiche « canon validé » (admin) a la priorité : en cas de conflit, c'est l'autre fiche qu'on corrige.
+   ===================================================================== */
+const RELATIONS = ["naissance", "mort", "age", "race", "origine", "vit_a", "situe_dans", "membre_de", "dirige", "parent_de", "enfant_de", "frere_soeur_de", "epoux_de", "amant_de", "allie_de", "ennemi_de", "maitre_de", "eleve_de", "cree_par", "possede", "pouvoir", "arme", "rang", "titre", "evenement", "fondation", "autre"];
+const UNIQUES = new Set(["naissance", "mort", "race", "origine", "fondation"]);       // une seule valeur possible par sujet
+const RECIPROQUES = { parent_de: "enfant_de", enfant_de: "parent_de", frere_soeur_de: "frere_soeur_de", epoux_de: "epoux_de", maitre_de: "eleve_de", eleve_de: "maitre_de" };
+const normal = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
+async function empreinte(f) {
+  const t = JSON.stringify([f.titre, f.resume, f.infos, f.contenu, f.annee, f.categorie]);
+  const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t));
+  return [...new Uint8Array(h)].slice(0, 12).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+const anneeDe = (v) => { const m = String(v || "").match(/-?\d{1,6}/); return m ? parseInt(m[0], 10) : null; };
+
+const CONSIGNE_COHERENCE = (f, nomMonde, reglesMonde) => `Tu es le gardien du canon de ${nomMonde}. Tu vérifies la fiche « ${f.titre} » (${NOMS_CAT[f.categorie] || f.categorie}).
+Tu disposes : de la FICHE À VÉRIFIER, des FICHES LIÉES (textes complets), du CANON (faits courts de toutes les autres fiches) et des CONFLITS déjà trouvés par les règles automatiques.
+Les fiches marquées [CANON VALIDÉ] font foi : en cas de conflit avec elles, c'est l'autre fiche qui doit être corrigée.
+
+Réponds UNIQUEMENT en JSON, sans texte autour :
+{
+ "faits": [ {"sujet":"titre exact d'une fiche ou nom","relation":"une de : ${RELATIONS.join(", ")}","valeur":"valeur courte (pour une date : l'année en chiffres)","extrait":"phrase exacte de la fiche"} ],
+ "problemes": [ {"gravite":"contradiction|risque","titre":"résumé en une ligne","detail":"explication courte qui cite les deux versions","fiches":["titres exacts des fiches concernées"],"a_corriger":"titre exact de la fiche qui devrait changer","extrait":"phrase exacte en cause, copiée de la fiche à corriger","avant":"passage EXACT (copié mot pour mot) de la fiche à corriger, ou vide","apres":"le même passage corrigé, ou vide"} ],
+ "ameliorations": [ {"titre":"idée en une ligne","detail":"comment l'intégrer, cohérent avec le monde","fiches":["fiches liées éventuelles"]} ]
+}
+Règles :
+- "faits" : 5 à 40 faits SÛRS de la fiche à vérifier (qui elle est, ses dates, sa race, ses lieux, ses liens avec d'autres fiches, ses pouvoirs et armes, son rang). Le sujet est souvent la fiche elle-même. N'invente rien.
+- "problemes" : seulement de VRAIES incohérences : dates ou âges impossibles, chronologie contradictoire, même personne avec deux races ou deux naissances, lieu placé à deux endroits, lien familial contredit, pouvoir qui contredit sa race ou son rang, créature hors de son milieu, contradiction interne à la fiche, règle du monde non respectée. « contradiction » = deux affirmations ne peuvent pas être vraies ensemble ; « risque » = c'est peu crédible ou flou au point de créer des conflits. Pas de goûts personnels, pas d'orthographe. Liste vide s'il n'y a rien : c'est une bonne réponse.
+- Une correction ("avant"/"apres") doit être minimale et respecter le style de l'auteur ; "avant" doit exister mot pour mot dans la fiche à corriger. Si tu ne peux pas proposer une correction sûre, laisse-les vides.
+- Pour chaque CONFLIT trouvé par les règles, dis s'il est réel (garde-le dans "problemes" avec une correction) ou faux (ignore-le).
+- "ameliorations" : 0 à 4 idées pour enrichir la fiche ou la relier au reste du monde (liens possibles avec d'autres fiches, section manquante, pouvoir trop vague, élément mentionné sans fiche).
+${reglesMonde ? `- Règles propres à ce monde :\n${reglesMonde}` : ""}`;
+
+// règles du monde vérifiées sans IA (mots interdits ou à signaler)
+const REGLES_TEXTE = (monde) => [
+  { re: /\bmana\b/i, gravite: "suggestion", titre: "La fiche parle de mana", detail: "Le RP n'utilise pas de mana ni de fatigue : mieux vaut décrire les limites du pouvoir autrement (durée, conditions, contrecoup…)." },
+  { re: /\b(fl[uû]te|luth|lyre|harpe|violon|tambour|instrument de musique)\b[^.]{0,60}\b(combat|frapp|attaqu|arme|tue)/i, gravite: "risque", titre: "Un instrument de musique utilisé pour combattre", detail: "Règle du RP : personne ne se bat avec un instrument de musique." },
+  ...(monde === "veltarion" ? [{ re: /pi[eè]ces? d'or/i, gravite: "risque", titre: "« Pièces d'or » à Veltarion", detail: "Veltarion n'a pas de pièces d'or : Ban Liang (Tianzhou), Dékhar (Nékhar), oboles/kratos/drachmes (Lakonos) ou deniers/sesterces/aurei (Ortherion)." }] : []),
+];
+
+function verifierParRegles(cible, faitsCible, faitsAutres, fiches) {
+  const out = [], parTitre = new Map(fiches.map((f) => [normal(f.titre), f]));
+  const texteCible = `${cible.resume || ""}\n${cible.contenu || ""}`;
+  // 1) une seule naissance / race / origine… par sujet
+  for (const a of faitsCible.filter((x) => UNIQUES.has(x.relation))) {
+    for (const b of faitsAutres.filter((x) => x.relation === a.relation && normal(x.sujet) === normal(a.sujet))) {
+      const diff = a.relation === "naissance" || a.relation === "mort" || a.relation === "fondation" ? (anneeDe(a.valeur) !== null && anneeDe(b.valeur) !== null && anneeDe(a.valeur) !== anneeDe(b.valeur)) : normal(a.valeur) !== normal(b.valeur) && !normal(a.valeur).includes(normal(b.valeur)) && !normal(b.valeur).includes(normal(a.valeur));
+      if (!diff) continue;
+      const fb = fiches.find((f) => f.id === b.fiche_id);
+      out.push({ gravite: "contradiction", titre: `${a.sujet} : ${a.relation} « ${a.valeur} » ici, « ${b.valeur} » dans ${fb ? fb.titre : "une autre fiche"}`, detail: `« ${a.extrait || a.valeur} » contre « ${b.extrait || b.valeur} ».`, autre: fb, extrait: a.extrait, couvre: [normal(String(anneeDe(b.valeur) ?? b.valeur))] });
+    }
+  }
+  // 2) liens à sens unique : A dit être le frère/l'enfant/l'époux de B, mais la fiche de B ne cite pas A
+  for (const a of faitsCible.filter((x) => RECIPROQUES[x.relation])) {
+    const fb = parTitre.get(normal(a.valeur)); if (!fb || fb.id === cible.id) continue;
+    const texteB = normal(`${fb.resume || ""} ${fb.contenu || ""} ${(fb.infos || []).map((i) => i && i.valeur).join(" ")}`);
+    const prenom = normal(a.sujet).split(" ")[0];
+    if (!texteB.includes(normal(a.sujet)) && !(prenom.length > 3 && texteB.includes(prenom)))
+      out.push({ gravite: "risque", titre: `Lien à sens unique : ${a.sujet} → ${fb.titre}`, detail: `Cette fiche dit « ${a.extrait || a.relation + " " + a.valeur} », mais la fiche « ${fb.titre} » ne mentionne pas ${a.sujet}.`, aCorriger: fb, autre: cible, extrait: a.extrait, couvre: [normal(fb.titre)], couvreMot: /famill|frere|soeur|parent|enfant|epou|mari|femme|maitre|eleve|lien/ });
+  }
+  // 3) un parent né après (ou presque en même temps que) son enfant
+  const naissances = new Map();
+  for (const x of [...faitsCible, ...faitsAutres]) if (x.relation === "naissance" && anneeDe(x.valeur) !== null) naissances.set(normal(x.sujet), anneeDe(x.valeur));
+  for (const a of faitsCible.filter((x) => x.relation === "parent_de" || x.relation === "enfant_de")) {
+    const [parent, enfant] = a.relation === "parent_de" ? [a.sujet, a.valeur] : [a.valeur, a.sujet];
+    const np = naissances.get(normal(parent)), ne = naissances.get(normal(enfant));
+    if (np !== undefined && ne !== undefined && ne - np < 12)
+      out.push({ gravite: ne <= np ? "contradiction" : "risque", titre: `${parent} (né en ${np}) parent de ${enfant} (né en ${ne})`, detail: ne <= np ? "Le parent est né après son enfant." : `Seulement ${ne - np} ans d'écart entre le parent et l'enfant.`, extrait: a.extrait });
+  }
+  // 4) liens [[...]] vers des fiches qui n'existent pas
+  const absents = [...new Set([...texteCible.matchAll(/\[\[([^\]|]{2,80})(?:\|[^\]]*)?\]\]/g)].map((m) => m[1].trim()))].filter((t) => !parTitre.has(normal(t)));
+  if (absents.length) out.push({ gravite: "suggestion", titre: `Fiche${absents.length > 1 ? "s" : ""} à créer : ${absents.slice(0, 6).join(", ")}`, detail: "Ces liens mènent à des fiches qui n'existent pas encore." });
+  // 5) règles du monde
+  for (const r of REGLES_TEXTE(cible.monde || "aetheria")) { const m = texteCible.match(r.re); if (m) out.push({ gravite: r.gravite, titre: r.titre, detail: r.detail, extrait: phraseAutour(texteCible, m.index) }); }
+  return out;
+}
+const phraseAutour = (t, i) => { const d = Math.max(t.lastIndexOf(".", i) + 1, t.lastIndexOf("\n", i) + 1, 0); let f = t.slice(i).search(/[.\n]/); f = f < 0 ? t.length : i + f + 1; return t.slice(d, Math.min(f, d + 400)).trim(); };
+
+async function verifierCoherence(profil, corps, fiches, monde, nomMonde) {
+  const cible = fiches.find((f) => f.id === corps.fiche_id);
+  if (!cible) throw new ErreurIA("Fiche introuvable.", 404);
+  const emp = await empreinte(cible);
+  const [etat] = (await db(`coherence_etat?fiche_id=eq.${cible.id}&select=empreinte,verifie_le`).catch(() => [])) || [];
+  const lire = async () => ({
+    problemes: await db(`coherence?or=(fiche_id.eq.${cible.id},fiches_liees.cs.{${cible.id}})&statut=eq.ouvert&order=cree_le.desc&select=*`),
+    deja: true,
+  });
+  if (etat && etat.empreinte === emp && !corps.force) return reponse({ ...(await lire()), inchange: true });
+  if (etat && Date.now() - new Date(etat.verifie_le).getTime() < 20000) throw new ErreurIA("Vérification déjà en cours ou toute récente : réessaie dans quelques secondes.", 429);
+  await db("coherence_etat?on_conflict=fiche_id", { method: "POST", headers: { Prefer: "resolution=merge-duplicates" }, body: JSON.stringify({ fiche_id: cible.id, empreinte: etat ? etat.empreinte : "en-cours", verifie_le: new Date().toISOString() }) });
+
+  // canon de tout le monde (faits des autres fiches)
+  const idsMonde = new Set(fiches.map((f) => f.id));
+  const faitsAutres = ((await db(`canon_faits?select=fiche_id,sujet,relation,valeur,annee,extrait&limit=20000`).catch(() => [])) || []).filter((x) => x.fiche_id !== cible.id && idsMonde.has(x.fiche_id));
+  // fiches liées : citées par la cible, qui citent la cible, ou qui partagent un sujet de fait
+  const nc = normal(cible.titre), prenomC = nc.split(" ")[0], texteC = normal(`${cible.resume || ""} ${cible.contenu || ""} ${(cible.infos || []).map((i) => i && i.valeur).join(" ")}`);
+  const score = (f) => {
+    if (f.id === cible.id) return -1;
+    const nf = normal(f.titre), tf = normal(`${f.resume || ""} ${f.contenu || ""}`);
+    let s = 0;
+    if (nf.length > 2 && texteC.includes(nf)) s += 3;
+    if (tf.includes(nc) || (prenomC.length > 3 && tf.includes(prenomC))) s += 3;
+    if (faitsAutres.some((x) => x.fiche_id === f.id && normal(x.sujet) === nc)) s += 2;
+    if (f.canon_valide) s += 1;
+    return s;
+  };
+  const liees = fiches.map((f) => ({ f, s: score(f) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s).slice(0, 15).map((x) => x.f);
+  const titreDe = new Map(fiches.map((f) => [f.id, f.titre]));
+  const canonTxt = faitsAutres.filter((x) => !liees.some((l) => l.id === x.fiche_id)).slice(0, 2500)
+    .map((x) => `- ${x.sujet} | ${x.relation} | ${x.valeur} (${titreDe.get(x.fiche_id) || "?"}${fiches.find((f) => f.id === x.fiche_id && f.canon_valide) ? ", canon validé" : ""})`).join("\n");
+
+  // conflits par règles AVANT l'IA, avec les anciens faits de la cible (s'ils existent) : l'IA les confirme ou les écarte
+  const anciensFaits = ((await db(`canon_faits?fiche_id=eq.${cible.id}&select=sujet,relation,valeur,annee,extrait`).catch(() => [])) || []);
+  const conflitsAvant = verifierParRegles(cible, anciensFaits, faitsAutres, fiches);
+  const marque = (f) => (f.canon_valide ? " [CANON VALIDÉ]" : "");
+  const messages = [{
+    role: "user",
+    content: `# FICHE À VÉRIFIER${marque(cible)}\n${ficheTexte(cible, true, 60000)}\n\n# FICHES LIÉES\n${liees.map((f) => ficheTexte(f, true, 12000) + marque(f)).join("\n\n") || "(aucune)"}` +
+      `\n\n# CANON (faits des autres fiches)\n${canonTxt || "(pas encore de canon enregistré)"}` +
+      `\n\n# CONFLITS TROUVÉS PAR LES RÈGLES\n${conflitsAvant.filter((c) => c.gravite !== "suggestion").map((c) => `- ${c.titre} — ${c.detail}`).join("\n") || "(aucun)"}` +
+      `\n\n# CONSIGNE\n${CONSIGNE_COHERENCE(cible, nomMonde, String(corps.regles || "").slice(0, 3000))}`,
+  }];
+  const rep = await appelerIA(SYSTEME.replace(/Aetheria/g, nomMonde), messages);
+  const o = extraireJSON(rep.texte) || {};
+  const faits = (Array.isArray(o.faits) ? o.faits : []).filter((x) => x && x.sujet && x.valeur).slice(0, 60).map((x) => ({
+    fiche_id: cible.id, monde: cible.monde || monde, sujet: String(x.sujet).slice(0, 120), relation: RELATIONS.includes(String(x.relation)) ? String(x.relation) : "autre",
+    valeur: String(x.valeur).slice(0, 200), annee: ["naissance", "mort", "evenement", "fondation"].includes(String(x.relation)) ? anneeDe(x.valeur) : null, extrait: String(x.extrait || "").slice(0, 400) || null,
+  }));
+  // faits enregistrés (remplacent les anciens de cette fiche)
+  await db(`canon_faits?fiche_id=eq.${cible.id}`, { method: "DELETE" });
+  if (faits.length) await db("canon_faits", { method: "POST", body: JSON.stringify(faits) });
+
+  // règles fixes avec les NOUVEAUX faits
+  const conflits = verifierParRegles(cible, faits, faitsAutres, fiches);
+  const parTitre = new Map(fiches.map((f) => [normal(f.titre), f]));
+  const contenuDe = (f) => `${f.contenu || ""}`;
+  const lignes = [];
+  const ajouter = (p) => {
+    let aCorriger = p.aCorriger || cible;
+    // la fiche « canon validé » n'est pas celle qu'on corrige
+    if (aCorriger.canon_valide) {
+      const autre = [cible, p.autre, ...(p.fichesIds || []).map((id) => fiches.find((f) => f.id === id))].find((f) => f && !f.canon_valide && f.id !== aCorriger.id);
+      if (autre) aCorriger = autre;
+    }
+    let avant = String(p.avant || "").slice(0, 2000), apres = String(p.apres || "").slice(0, 2000);
+    if (!avant || !apres || avant === apres || !contenuDe(aCorriger).includes(avant)) { avant = ""; apres = ""; }
+    const liees2 = [...new Set([...(p.fichesIds || []), p.autre && p.autre.id, cible.id].filter((id) => id && id !== aCorriger.id))];
+    lignes.push({
+      fiche_id: aCorriger.id, origine_id: cible.id, monde: cible.monde || monde, gravite: p.gravite, source: p.source || "ia",
+      titre: String(p.titre || "").slice(0, 200), detail: String(p.detail || "").slice(0, 1500) || null, fiches_liees: liees2,
+      extrait: String(p.extrait || "").slice(0, 600) || null, correction_avant: avant || null, correction_apres: apres || null,
+      cle: normal(`${aCorriger.id} ${p.gravite} ${p.titre}`).slice(0, 200),
+    });
+  };
+  const ia = Array.isArray(o.problemes) ? o.problemes : [];
+  for (const p of ia.slice(0, 15)) {
+    if (!p || !p.titre || !["contradiction", "risque"].includes(p.gravite)) continue;
+    const fichesIds = (Array.isArray(p.fiches) ? p.fiches : []).map((t) => (parTitre.get(normal(t)) || {}).id).filter(Boolean);
+    ajouter({ ...p, aCorriger: parTitre.get(normal(p.a_corriger)) || cible, autre: fichesIds.map((id) => fiches.find((f) => f.id === id)).find((f) => f && f.id !== cible.id), fichesIds });
+  }
+  // conflits des règles : gardés s'ils ne sont pas déjà couverts par l'IA (suggestions toujours gardées)
+  for (const c of conflits) {
+    const couvert = c.gravite !== "suggestion" && c.couvre && ia.some((p) => { if (!p) return false; const t = normal(`${p.titre} ${p.detail}`); return c.couvre.every((x) => x && t.includes(x)) && (!c.couvreMot || c.couvreMot.test(t)); });
+    if (!couvert) ajouter({ ...c, source: "regle" });
+  }
+  for (const a of (Array.isArray(o.ameliorations) ? o.ameliorations : []).slice(0, 4)) {
+    if (!a || !a.titre) continue;
+    ajouter({ gravite: "suggestion", titre: a.titre, detail: a.detail, fichesIds: (Array.isArray(a.fiches) ? a.fiches : []).map((t) => (parTitre.get(normal(t)) || {}).id).filter(Boolean) });
+  }
+  // on garde les problèmes ignorés ou corrigés : ils ne reviennent pas
+  const traites = new Set(((await db(`coherence?origine_id=eq.${cible.id}&statut=neq.ouvert&select=cle`).catch(() => [])) || []).map((x) => x.cle));
+  const nouvelles = lignes.filter((l, i) => !traites.has(l.cle) && lignes.findIndex((x) => x.cle === l.cle) === i);
+  await db(`coherence?origine_id=eq.${cible.id}&statut=eq.ouvert`, { method: "DELETE" });
+  if (nouvelles.length) await db("coherence", { method: "POST", body: JSON.stringify(nouvelles) });
+  await db("coherence_etat?on_conflict=fiche_id", { method: "POST", headers: { Prefer: "resolution=merge-duplicates" }, body: JSON.stringify({ fiche_id: cible.id, empreinte: emp, verifie_le: new Date().toISOString(), modele: rep.modele }) });
+  return reponse({ ...(await lire()), deja: false, faits: faits.length, modele: rep.modele });
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   try {
@@ -556,14 +739,14 @@ Deno.serve(async (req) => {
     const corps = await req.json().catch(() => ({}));
     const mode = corps.mode;
     if (mode === "discord") return await envoyerDiscord(profil, corps);
-    if (!["fiche", "global", "question", "des", "scenario", "creer", "corriger", "roues", "rpg", "apparence"].includes(mode)) throw new ErreurIA("Mode inconnu.");
+    if (!["coherence", "fiche", "global", "question", "des", "scenario", "creer", "corriger", "roues", "rpg", "apparence"].includes(mode)) throw new ErreurIA("Mode inconnu.");
 
     // Monde demandé (Aetheria, Veltarion…) : l'IA ne voit que les fiches de ce monde, plus les personnages (partagés)
     const monde = /^[a-z0-9-]{2,40}$/.test(String(corps.monde || "")) ? String(corps.monde) : "aetheria";
     const nomMonde = String(corps.nom_monde || "").replace(/[^\p{L}\p{N} '’-]/gu, "").trim().slice(0, 40) || "Aetheria";
     const champsFiches = "id,categorie,titre,resume,infos,contenu,annee,image_url";
     const [toutes, tousMoments] = await Promise.all([
-      db(`fiches?select=${champsFiches},monde&order=categorie,titre`).catch(() => db(`fiches?select=${champsFiches}&order=categorie,titre`)),
+      db(`fiches?select=${champsFiches},monde,canon_valide&order=categorie,titre`).catch(() => db(`fiches?select=${champsFiches},monde&order=categorie,titre`)).catch(() => db(`fiches?select=${champsFiches}&order=categorie,titre`)),
       db("moments?select=texte,quand,fiches&order=cree_le.desc&limit=300"),
     ]);
     const fiches = toutes.filter((f) => f.categorie === "personnages" || (f.monde || "aetheria") === monde);
@@ -572,6 +755,7 @@ Deno.serve(async (req) => {
       : tousMoments.filter((m) => (m.fiches || []).some((id) => idsMonde.has(id)));
     if (!fiches.length) throw new ErreurIA("Le wiki est vide : il n'y a rien à analyser.");
 
+    if (mode === "coherence") return await verifierCoherence(profil, corps, fiches, monde, nomMonde);
     let messages, cible = null;
     if (mode === "fiche") {
       cible = fiches.find((f) => f.id === corps.fiche_id);
