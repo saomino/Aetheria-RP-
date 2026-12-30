@@ -137,7 +137,7 @@
       /^\/(wiki|c|f|nouveau|editer)/.test(route) ? "wiki" :
       route.startsWith("/recherche") ? "wiki" :
       route.startsWith("/des") ? "des" :
-      route.startsWith("/ia") || route.startsWith("/creer-ia") ? "wiki" :
+      route.startsWith("/ia") || route.startsWith("/creer-ia") || route.startsWith("/coherence") ? "wiki" :
       /^\/(joueurs|joueur)/.test(route) ? "joueurs" :
       route.startsWith("/roue") ? "roue" :
       route.startsWith("/jeux") ? "jeux" : "moi";
@@ -801,9 +801,11 @@
             <a class="fe-cat" href="#/c/${c.id}">${c.icone} ${esc(c.nom)}</a>
             <h1>${esc(f.titre)}</h1>
             ${f.resume ? `<p class="fiche-resume">${esc(f.resume)}</p>` : ""}
+            <div class="fe-etiquettes">${f.canon_valide ? `<span class="etq-canon" title="Fiche validée par un admin : elle fait foi en cas de conflit">📜 Canon validé</span>` : ""}<a href="#boite-coherence" id="badge-coherence" class="etq-coh" hidden></a></div>
           </div>
           <div class="fiche-actions">
             <button class="btn petit btn-or" id="partager">Partager</button>
+            ${estAdmin() ? `<button class="btn petit" id="canon-bascule">${f.canon_valide ? "Retirer du canon" : "📜 Valider le canon"}</button>` : ""}
             ${peutModifier(f) ? `<a class="btn petit" href="#/editer/${encodeURIComponent(f.id)}">Modifier</a><button class="btn petit btn-danger" id="suppr">Supprimer</button>` : ""}
           </div>
         </header>
@@ -841,6 +843,11 @@
 
         <section class="boite-roues" id="boite-roues" hidden></section>
 
+        <section class="boite-coherence" id="boite-coherence">
+          <div class="bi-titre">🔎 Cohérence avec le reste du monde</div>
+          <div id="coherence-contenu"><span class="discret">Chargement…</span></div>
+        </section>
+
         <section class="boite-ia" id="boite-ia">
           <div class="bi-titre">🤖 Avis de l'archiviste <small class="discret">(IA)</small></div>
           <div id="ia-contenu"><span class="discret">Chargement…</span></div>
@@ -871,6 +878,14 @@
   };
   pages.fiche.apres = async (id) => {
     brancherAnalyseFiche(id);
+    brancherCoherence(id);
+    const cb = $("#canon-bascule");
+    if (cb) cb.onclick = async () => {
+      const v = !(await api.lireFiche(id)).canon_valide;
+      cb.disabled = true;
+      try { await api.majCanon(id, v); toast(v ? "📜 Fiche validée : elle fait foi en cas de conflit." : "Fiche retirée du canon validé."); router(); }
+      catch (e) { cb.disabled = false; toast(e.message, "erreur"); }
+    };
     brancherRouesFiche(id);
     const bd = $("#ia-des-bouton");
     if (bd) bd.onclick = async () => {
@@ -1273,6 +1288,7 @@
           catch (err) { toast("Fiche enregistrée, mais le dé n'a pas pu l'être : " + err.message, "erreur"); }
         }
         modifie = false; window.onbeforeunload = null;
+        verifierEnFond(nouvelId, data.titre);
         toast(id ? "Fiche enregistrée." : "Fiche publiée !");
         location.hash = "#/f/" + encodeURIComponent(nouvelId);
       } catch (err) { toast(err.message, "erreur"); btn.disabled = false; }
@@ -1821,6 +1837,158 @@
     dessiner();
   }
 
+  /* ================= COHÉRENCE DU WIKI =================
+     La fonction IA extrait les faits de la fiche (le canon), applique des règles fixes
+     (dates, races, liens à sens unique, fiches manquantes, règles du monde) puis compare
+     la fiche aux fiches liées. Les problèmes sont proposés : l'auteur applique ou ignore. */
+  const GRAVITES = { contradiction: ["🔴", "Contradiction"], risque: ["🟠", "À vérifier"], suggestion: ["💡", "Idée"] };
+  const enVerification = new Set();
+  async function verifierEnFond(ficheId, titre) {
+    if (!estMembre() || api.mode === "demo" || enVerification.has(ficheId)) return;
+    enVerification.add(ficheId);
+    try {
+      const r = await api.ia("coherence", { fiche_id: ficheId });
+      const l = (r.problemes || []).filter((p) => p.fiche_id === ficheId && p.gravite !== "suggestion");
+      if (!r.inchange) toast(l.length ? `🔎 « ${titre || "Fiche"} » : ${l.length} point${l.length > 1 ? "s" : ""} de cohérence à regarder.` : `🔎 « ${titre || "Fiche"} » : aucune incohérence trouvée.`, l.length ? "erreur" : "ok");
+      if (location.hash === "#/f/" + encodeURIComponent(ficheId)) brancherCoherence(ficheId);
+    } catch (e) { if (!/déjà en cours|introuvable/i.test(e.message)) console.warn("Cohérence :", e.message); }
+    finally { enVerification.delete(ficheId); }
+  }
+  function htmlProbleme(p, ficheCourante) {
+    const [ic, nom] = GRAVITES[p.gravite] || ["•", p.gravite];
+    const fc = indexParId.get(p.fiche_id), ailleurs = ficheCourante && p.fiche_id !== ficheCourante;
+    const peut = fc && peutModifier(fc);
+    const liees = (p.fiches_liees || []).map((id) => indexParId.get(id)).filter(Boolean).filter((f) => f.id !== ficheCourante);
+    return `<div class="coh coh-${esc(p.gravite)}" data-coh="${esc(p.id)}">
+      <div class="coh-titre">${ic} <b>${inline(esc(p.titre))}</b> <small class="discret">${nom} · ${p.source === "regle" ? "règle automatique" : "IA"}</small></div>
+      ${p.detail ? `<div class="coh-detail">${inline(esc(p.detail))}</div>` : ""}
+      ${ailleurs && fc ? `<div class="petit-texte">✏️ À corriger dans <a href="#/f/${encodeURIComponent(fc.id)}">${esc(fc.titre)}</a>${fc.canon_valide ? "" : ""}</div>` : ""}
+      ${liees.length ? `<div class="petit-texte discret">Fiches concernées : ${liees.map((f) => `<a href="#/f/${encodeURIComponent(f.id)}">${esc(f.titre)}</a>`).join(", ")}</div>` : ""}
+      ${p.extrait ? `<blockquote class="coh-extrait">${esc(p.extrait)}</blockquote>` : ""}
+      ${p.correction_avant ? `<div class="coh-diff"><div class="coh-avant">− ${esc(p.correction_avant)}</div><div class="coh-apres">+ ${esc(p.correction_apres)}</div></div>` : ""}
+      <div class="rangee">
+        ${p.correction_avant && peut ? `<button class="btn petit btn-or" data-appliquer="${esc(p.id)}">✔ Appliquer la correction</button>` : ""}
+        ${estMembre() ? `<button class="btn petit" data-ignorer="${esc(p.id)}">${p.gravite === "suggestion" ? "Pas intéressé" : "Ignorer"}</button>` : ""}
+        ${estMembre() && p.gravite !== "suggestion" ? `<button class="btn petit" data-regle="${esc(p.id)}">Réglé à la main</button>` : ""}
+      </div>
+    </div>`;
+  }
+  function brancherBoutonsCoherence(racine, liste, apres) {
+    const trouver = (id) => liste.find((x) => x.id === id);
+    $$("[data-ignorer],[data-regle]", racine).forEach((b) => (b.onclick = async () => {
+      b.disabled = true;
+      try { await api.majCoherence(b.dataset.ignorer || b.dataset.regle, b.dataset.ignorer ? "ignore" : "corrige"); toast(b.dataset.ignorer ? "Ignoré : ce point ne reviendra pas." : "Noté comme réglé."); apres(); }
+      catch (e) { b.disabled = false; toast(e.message, "erreur"); }
+    }));
+    $$("[data-appliquer]", racine).forEach((b) => (b.onclick = async () => {
+      const p = trouver(b.dataset.appliquer); if (!p) return;
+      b.disabled = true;
+      try {
+        const f = await api.lireFiche(p.fiche_id);
+        if (!f || !String(f.contenu || "").includes(p.correction_avant)) { toast("Le texte de la fiche a changé depuis : corrige à la main.", "erreur"); b.disabled = false; return; }
+        await api.modifierFiche(f.id, { categorie: f.categorie, titre: f.titre, resume: f.resume, image_url: f.image_url, infos: f.infos, contenu: f.contenu.replace(p.correction_avant, p.correction_apres), annee: f.annee, galerie: f.galerie });
+        await api.majCoherence(p.id, "corrige");
+        toast(`Correction appliquée dans « ${f.titre} ».`);
+        verifierEnFond(f.id, f.titre);
+        apres();
+      } catch (e) { b.disabled = false; toast(e.message, "erreur"); }
+    }));
+  }
+  async function brancherCoherence(id) {
+    const zone = $("#coherence-contenu"); if (!zone) return;
+    await majIndexTitres();
+    const [liste, etats] = await Promise.all([api.listerCoherence(id), api.etatsCoherence()]);
+    if (liste === null) { zone.innerHTML = `<p class="discret">La vérification de cohérence n'est pas encore installée (script <code>coherence.sql</code>).</p>`; return; }
+    const etat = etats.find((e) => e.fiche_id === id);
+    const ordre = { contradiction: 0, risque: 1, suggestion: 2 };
+    const ici = liste.filter((p) => p.fiche_id === id).sort((a, b) => ordre[a.gravite] - ordre[b.gravite]);
+    const ailleurs = liste.filter((p) => p.fiche_id !== id && p.gravite !== "suggestion");
+    const graves = ici.filter((p) => p.gravite !== "suggestion").length;
+    const badge = $("#badge-coherence");
+    if (badge) { badge.hidden = !graves; badge.textContent = `⚠️ ${graves} point${graves > 1 ? "s" : ""} de cohérence`; }
+    zone.innerHTML = `
+      ${ici.length ? ici.map((p) => htmlProbleme(p, id)).join("") : `<p class="discret">${etat ? "✅ Rien à signaler pour cette fiche." : "Cette fiche n'a pas encore été vérifiée."}</p>`}
+      ${ailleurs.length ? `<details class="coh-ailleurs"><summary>${ailleurs.length} point${ailleurs.length > 1 ? "s" : ""} à corriger dans d'autres fiches</summary>${ailleurs.map((p) => htmlProbleme(p, id)).join("")}</details>` : ""}
+      <div class="rangee">
+        ${estMembre() ? `<button class="btn petit" id="coh-relancer">🔎 ${etat ? "Revérifier" : "Vérifier maintenant"}</button>` : ""}
+        <a class="btn petit" href="#/coherence">Tout le wiki</a>
+      </div>
+      <p class="discret petit-texte">${etat ? `Vérifiée le ${dateFr(etat.verifie_le)}. ` : ""}La vérification se relance toute seule à chaque enregistrement de la fiche. Rien n'est modifié sans ton accord.</p>`;
+    brancherBoutonsCoherence(zone, liste, () => brancherCoherence(id));
+    const b = $("#coh-relancer");
+    if (b) b.onclick = async () => {
+      const stop = attenteIA(zone, ["L'archiviste relit la fiche…", "Il note les faits (dates, liens, lieux)…", "Il les compare au reste du monde…", "Il prépare ses corrections…"]);
+      try { await avecDelai(api.ia("coherence", { fiche_id: id, force: true })); stop(); brancherCoherence(id); }
+      catch (e) { stop(); brancherCoherence(id).then(() => zone.insertAdjacentHTML("afterbegin", `<p class="note erreur-note">⚠️ ${esc(e.message)}</p>`)); }
+    };
+  }
+
+  pages.coherence = async (_, params) => {
+    await majIndexTitres();
+    document.title = "Cohérence — " + CFG.NOM_SITE;
+    const onglet = params.get("vue") || "problemes";
+    const fiches = await api.listerFiches();
+    const ids = new Set(fiches.map((f) => f.id));
+    const [liste, faits, etats] = await Promise.all([api.listerCoherence(null), api.listerFaits(), api.etatsCoherence()]);
+    const nav = `<div class="onglets-coh">${[["problemes", "🔎 Problèmes"], ["chronologie", "🕰️ Chronologie"], ["canon", "📜 Canon"]].map(([k, n]) => `<a class="btn petit${k === onglet ? " btn-or" : ""}" href="#/coherence?vue=${k}">${n}</a>`).join("")}</div>`;
+    const entete = `<div class="entete-page"><div><div class="fil"><a href="#/wiki">Wiki</a> › <a href="#/ia">Assistant IA</a> › Cohérence</div><h1><span class="ic-titre">🔎</span>Cohérence du monde</h1>
+      <p class="discret">Chaque fiche est relue à son enregistrement : ses faits rejoignent le canon, puis elle est comparée au reste du monde. Les fiches « 📜 canon validé » font foi.</p></div></div>${nav}`;
+    if (liste === null) return entete + `<p class="note">Pas encore installé : l'admin doit lancer <code>coherence.sql</code> (le workflow GitHub le fait seul).</p>`;
+    const dansMonde = (x) => ids.has(x.fiche_id);
+    if (onglet === "chronologie") {
+      const l = faits.filter((x) => dansMonde(x) && x.annee !== null && x.annee !== undefined).sort((a, b) => a.annee - b.annee);
+      const mots = { naissance: "naissance de", mort: "mort de", fondation: "fondation de", evenement: "" };
+      let prec = null;
+      return entete + `<section class="panneau"><ol class="chrono">${l.map((x) => { const f = indexParId.get(x.fiche_id), an = x.annee !== prec ? `<span class="chrono-an">${esc(x.annee)}</span>` : `<span class="chrono-an discret">·</span>`; prec = x.annee;
+        return `<li>${an}<span>${esc(mots[x.relation] ?? x.relation)} <b>${esc(x.sujet)}</b>${x.relation === "evenement" || !mots[x.relation] ? ` — ${esc(x.valeur)}` : ""} <a class="discret petit-texte" href="#/f/${encodeURIComponent(x.fiche_id)}">(${esc(f ? f.titre : "?")})</a></span></li>`; }).join("") || `<p class="discret">Aucune date dans le canon pour l'instant.</p>`}</ol>
+        <p class="discret petit-texte">Deux lignes de la même année qui se contredisent ? La vérification de cohérence les signale aussi.</p></section>`;
+    }
+    if (onglet === "canon") {
+      const q = (params.get("q") || "").trim().toLowerCase();
+      const l = faits.filter(dansMonde).filter((x) => !q || `${x.sujet} ${x.relation} ${x.valeur}`.toLowerCase().includes(q)).sort((a, b) => a.sujet.localeCompare(b.sujet));
+      return entete + `<section class="panneau"><form id="form-canon" class="rangee"><input name="q" value="${esc(q)}" placeholder="Chercher : Shen, naissance, Tianzhou…"><button class="btn">Chercher</button></form>
+        <p class="discret petit-texte">${l.length} fait${l.length > 1 ? "s" : ""} enregistré${l.length > 1 ? "s" : ""}.</p>
+        <ul class="canon-liste">${l.slice(0, 800).map((x) => `<li><b>${esc(x.sujet)}</b> <span class="discret">${esc(x.relation.replace(/_/g, " "))}</span> ${esc(x.valeur)} <a class="discret petit-texte" href="#/f/${encodeURIComponent(x.fiche_id)}" title="${esc(x.extrait || "")}">(${esc((indexParId.get(x.fiche_id) || {}).titre || "?")})</a></li>`).join("")}</ul></section>`;
+    }
+    const filtre = params.get("g") || "graves";
+    const l = liste.filter(dansMonde).filter((p) => filtre === "tout" || (filtre === "idees" ? p.gravite === "suggestion" : p.gravite !== "suggestion"));
+    const parFiche = new Map(); for (const p of l) (parFiche.get(p.fiche_id) || parFiche.set(p.fiche_id, []).get(p.fiche_id)).push(p);
+    const verifiees = etats.filter(dansMonde).length;
+    return entete + `<section class="panneau">
+      <div class="rangee">${[["graves", "Problèmes"], ["idees", "Idées"], ["tout", "Tout"]].map(([k, n]) => `<a class="btn petit${k === filtre ? " btn-or" : ""}" href="#/coherence?vue=problemes&g=${k}">${n}</a>`).join("")}
+        ${estMembre() ? `<button class="btn petit" id="coh-tout">🔎 Vérifier tout le wiki</button>` : ""}</div>
+      <p class="discret petit-texte">${verifiees}/${fiches.length} fiches vérifiées · ${l.length} point${l.length > 1 ? "s" : ""} ouvert${l.length > 1 ? "s" : ""}.</p>
+      <div id="coh-progres"></div>
+      ${[...parFiche.entries()].map(([fid, ps]) => { const f = indexParId.get(fid); return `<div class="coh-groupe"><h3><a href="#/f/${encodeURIComponent(fid)}">${esc(f ? f.titre : "?")}</a> <span class="discret petit-texte">${ps.length}</span></h3>${ps.map((p) => htmlProbleme(p, null)).join("")}</div>`; }).join("") || `<p class="discret">✅ Aucun point ouvert.</p>`}
+    </section>`;
+  };
+  pages.coherence.apres = async (_, params) => {
+    const fc = $("#form-canon"); if (fc) fc.onsubmit = (e) => { e.preventDefault(); location.hash = "#/coherence?vue=canon&q=" + encodeURIComponent(fc.q.value.trim()); };
+    const liste = (await api.listerCoherence(null)) || [];
+    brancherBoutonsCoherence(app, liste, () => router());
+    const b = $("#coh-tout"); if (!b) return;
+    let stop = false;
+    b.onclick = async () => {
+      if (b.dataset.enCours) { stop = true; b.textContent = "Arrêt…"; return; }
+      const fiches = await api.listerFiches(true), etats = new Map((await api.etatsCoherence()).map((e) => [e.fiche_id, e.verifie_le]));
+      // d'abord les fiches jamais vérifiées ou modifiées depuis la dernière vérification
+      const a = fiches.filter((f) => !etats.has(f.id) || new Date(f.modifie_le) > new Date(etats.get(f.id)));
+      if (!a.length) { toast("Toutes les fiches sont déjà vérifiées et n'ont pas changé."); return; }
+      if (!confirm(`Vérifier ${a.length} fiche${a.length > 1 ? "s" : ""} ? Ça prend environ ${Math.ceil(a.length * 25 / 60)} min (laisse la page ouverte).`)) return;
+      b.dataset.enCours = "1"; b.textContent = "⏹ Arrêter";
+      const pr = $("#coh-progres"); let n = 0, pb = 0;
+      for (const f of a) {
+        if (stop) break;
+        pr.innerHTML = `<p class="note">🔎 ${n + 1}/${a.length} — ${esc(f.titre)}…</p>`;
+        try { const r = await api.ia("coherence", { fiche_id: f.id }); pb += (r.problemes || []).filter((p) => p.fiche_id === f.id && p.gravite !== "suggestion").length; }
+        catch (e) { if (/surcharg|limite|429/i.test(e.message)) { pr.innerHTML = `<p class="note erreur-note">⚠️ ${esc(e.message)} — pause d'une minute…</p>`; await new Promise((r) => setTimeout(r, 60000)); } }
+        n++; await new Promise((r) => setTimeout(r, 4000)); // laisse respirer l'IA gratuite
+      }
+      toast(`Vérification terminée : ${n} fiche${n > 1 ? "s" : ""}, ${pb} point${pb > 1 ? "s" : ""} trouvé${pb > 1 ? "s" : ""}.`);
+      router();
+    };
+  };
+
   async function brancherAnalyseFiche(id) {
     const zone = $("#ia-contenu");
     if (!zone) return;
@@ -1894,6 +2062,12 @@
           <button class="btn btn-or">Envoyer</button>
         </form>
         ${conversationIA.length ? `<button class="lien petit-texte" id="nouvelle-conv">Nouvelle conversation</button>` : ""}` : `<p class="note">Connecte-toi avec un compte membre pour utiliser l'assistant.</p>`}
+      </section>
+
+      <section class="panneau">
+        <h2>🧭 Gardien du canon</h2>
+        <p class="discret">Chaque fiche est vérifiée à son enregistrement : contradictions de dates, de races ou de liens, fiches manquantes, idées pour relier le monde, avec des corrections à appliquer en un clic. Plus une chronologie et le canon de tous les faits.</p>
+        <a class="btn btn-or" href="#/coherence">🔎 Ouvrir la cohérence du monde</a>
       </section>
 
       <section class="panneau">
@@ -5782,7 +5956,7 @@
     const routes = {
       "": [pages.accueil], wiki: [pages.wiki], c: [pages.categorie], f: [pages.fiche], nouveau: [pages.editeur], editer: [pages.editeur],
       recherche: [pages.recherche], joueurs: [pages.joueurs], joueur: [pages.joueur], connexion: [pages.connexion],
-      inscription: [pages.inscription], compte: [pages.compte], admin: [pages.admin], roue: [pages.roue], jeux: [pages.jeux], des: [pages.des], ia: [pages.ia], "creer-ia": [pages.creerIA],
+      inscription: [pages.inscription], compte: [pages.compte], admin: [pages.admin], roue: [pages.roue], jeux: [pages.jeux], des: [pages.des], ia: [pages.ia], "creer-ia": [pages.creerIA], coherence: [pages.coherence],
     };
     const [page] = routes[morceaux[0] || ""] || [null];
     const arg = morceaux[0] === "nouveau" ? null : morceaux[1];

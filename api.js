@@ -369,6 +369,31 @@
       if (data && data.erreur) throw new Error(data.erreur);
       return data;
     }
+    /* ---- Cohérence du wiki (tables canon_faits / coherence, remplies par la fonction IA) ---- */
+    async listerCoherence(ficheId) {
+      let q = this.sb.from("coherence").select("*").eq("statut", "ouvert").order("cree_le", { ascending: false }).limit(2000);
+      if (ficheId) q = q.or(`fiche_id.eq.${ficheId},fiches_liees.cs.{${ficheId}}`);
+      const { data, error } = await q;
+      if (error) return null; // tables pas encore créées
+      return data;
+    }
+    async majCoherence(id, statut) {
+      const { error } = await this.sb.from("coherence").update({ statut, traite_par: this.moi.user.id }).eq("id", id);
+      erreur(error);
+    }
+    async etatsCoherence() {
+      const { data, error } = await this.sb.from("coherence_etat").select("fiche_id,verifie_le");
+      return error ? [] : data;
+    }
+    async listerFaits() {
+      const { data, error } = await this.sb.from("canon_faits").select("fiche_id,sujet,relation,valeur,annee,extrait").limit(20000);
+      return error ? [] : data;
+    }
+    async majCanon(id, valide) {
+      const { error } = await this.sb.from("fiches").update({ canon_valide: !!valide }).eq("id", id);
+      erreur(error);
+      this.cache = null;
+    }
     async derniereAnalyse(ficheId) {
       let q = this.sb.from("analyses_ia").select("*").order("cree_le", { ascending: false }).limit(1);
       q = ficheId ? q.eq("fiche_id", ficheId) : q.eq("cible", "global");
@@ -601,6 +626,11 @@
       throw new Error("L'assistant IA ne fonctionne qu'une fois le site branché sur Supabase (pas en mode démo).");
     }
     async derniereAnalyse() { return null; }
+    async listerCoherence() { return null; }
+    async majCoherence() {}
+    async etatsCoherence() { return []; }
+    async listerFaits() { return []; }
+    async majCanon(id, v) { const d = this._lire(); const f = d.fiches.find((x) => x.id === id); if (f) { f.canon_valide = !!v; this._ecrire(); } }
 
     async listerProfils() { return [...this._lire().profils].sort((a, b) => a.pseudo.localeCompare(b.pseudo, "fr")); }
     async changerRole(id, role) { this._lire().profils.find((p) => p.id === id).role = role; this._ecrire(); }
