@@ -557,8 +557,22 @@ async function envoyerDiscord(profil, corps) {
    4. Tout est rangé dans les tables canon_faits et coherence (le site affiche, l'auteur applique ou ignore)
    Une fiche « canon validé » (admin) a la priorité : en cas de conflit, c'est l'autre fiche qu'on corrige.
    ===================================================================== */
-const RELATIONS = ["naissance", "mort", "age", "race", "origine", "vit_a", "situe_dans", "membre_de", "dirige", "parent_de", "enfant_de", "frere_soeur_de", "epoux_de", "amant_de", "allie_de", "ennemi_de", "maitre_de", "eleve_de", "cree_par", "possede", "pouvoir", "arme", "rang", "titre", "evenement", "fondation", "autre"];
-const UNIQUES = new Set(["naissance", "mort", "race", "origine", "fondation"]);       // une seule valeur possible par sujet
+const RELATIONS = [
+  // êtres vivants
+  "naissance", "mort", "age", "race", "origine", "vit_a", "membre_de", "dirige", "parent_de", "enfant_de", "frere_soeur_de", "epoux_de", "amant_de", "allie_de", "ennemi_de", "maitre_de", "eleve_de", "pouvoir", "arme", "rang", "titre",
+  // lieux, royaumes, régions
+  "situe_dans", "capitale", "gouverne_par", "monnaie", "frontiere_avec", "langue", "climat", "population", "ressource",
+  // factions, peuples, créatures
+  "siege", "chef", "but", "habitat", "element", "regime", "esperance_de_vie", "trait",
+  // objets, magie, divinités
+  "cree_par", "possede", "possede_par", "materiau", "lieu_actuel", "effet", "source", "limite", "cout", "domaine", "culte",
+  // histoire
+  "evenement", "fondation", "destruction", "participe_a", "cause", "consequence", "autre",
+];
+// une seule valeur possible par sujet (deux valeurs différentes = contradiction)
+const UNIQUES = new Set(["naissance", "mort", "race", "origine", "fondation", "destruction", "situe_dans", "capitale", "monnaie", "gouverne_par", "materiau", "cree_par", "element"]);
+// une seule valeur à un moment donné : deux valeurs = à vérifier (ça a pu changer avec le temps)
+const ACTUELS = new Set(["possede_par", "lieu_actuel", "chef", "siege", "vit_a", "dirige"]);
 const RECIPROQUES = { parent_de: "enfant_de", enfant_de: "parent_de", frere_soeur_de: "frere_soeur_de", epoux_de: "epoux_de", maitre_de: "eleve_de", eleve_de: "maitre_de" };
 const normal = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
 async function empreinte(f) {
@@ -579,8 +593,15 @@ Réponds UNIQUEMENT en JSON, sans texte autour :
  "ameliorations": [ {"titre":"idée en une ligne","detail":"comment l'intégrer, cohérent avec le monde","fiches":["fiches liées éventuelles"]} ]
 }
 Règles :
-- "faits" : 5 à 40 faits SÛRS de la fiche à vérifier (qui elle est, ses dates, sa race, ses lieux, ses liens avec d'autres fiches, ses pouvoirs et armes, son rang). Le sujet est souvent la fiche elle-même. N'invente rien.
-- "problemes" : seulement de VRAIES incohérences : dates ou âges impossibles, chronologie contradictoire, même personne avec deux races ou deux naissances, lieu placé à deux endroits, lien familial contredit, pouvoir qui contredit sa race ou son rang, créature hors de son milieu, contradiction interne à la fiche, règle du monde non respectée. « contradiction » = deux affirmations ne peuvent pas être vraies ensemble ; « risque » = c'est peu crédible ou flou au point de créer des conflits. Pas de goûts personnels, pas d'orthographe. Liste vide s'il n'y a rien : c'est une bonne réponse.
+- "faits" : 5 à 40 faits SÛRS de la fiche à vérifier. Le sujet est souvent la fiche elle-même. N'invente rien. Selon le genre de fiche :
+  · personnage, divinité : dates, race, origine, lieu de vie, liens (famille, maître, alliés, ennemis, faction), pouvoirs, armes, rang, titre, domaine ;
+  · lieu, royaume, ville, région : situe_dans, capitale, gouverne_par, monnaie, frontiere_avec, langue, climat, population, ressource, fondation, destruction ;
+  · faction, guilde, ordre : chef, siege, but, fondation, allie_de, ennemi_de, membres connus (sujet = le membre, relation membre_de) ;
+  · peuple, race, créature : habitat, origine, element, regime, esperance_de_vie, trait, pouvoir, ennemi_de ;
+  · objet, artefact : cree_par, materiau, possede_par (son propriétaire actuel), lieu_actuel, effet, limite, cout, fondation (création) ;
+  · magie : source, effet, limite, cout, qui peut l'utiliser ;
+  · événement, histoire, chronique : evenement (valeur = année), participe_a (sujet = le participant), cause, consequence, lieu (situe_dans).
+- "problemes" : seulement de VRAIES incohérences, quel que soit le genre de fiche : dates ou âges impossibles, chronologie contradictoire (un objet utilisé avant sa création, un royaume cité après sa destruction, un événement où participe un mort), même personne avec deux races ou deux naissances, lieu placé dans deux royaumes, royaume avec deux capitales ou deux monnaies, frontières qui ne collent pas, objet créé par deux personnes ou possédé par deux personnes en même temps, faction avec deux chefs à la même époque, alliance et guerre en même temps entre deux mêmes factions, créature hors de son milieu ou d'un élément contraire, magie qui contredit ses propres limites, lien familial contredit, pouvoir qui contredit la race ou le rang, contradiction interne à la fiche, règle du monde non respectée. « contradiction » = deux affirmations ne peuvent pas être vraies ensemble ; « risque » = c'est peu crédible ou flou au point de créer des conflits. Pas de goûts personnels, pas d'orthographe. Liste vide s'il n'y a rien : c'est une bonne réponse.
 - Une correction ("avant"/"apres") doit être minimale et respecter le style de l'auteur ; "avant" doit exister mot pour mot dans la fiche à corriger. Si tu ne peux pas proposer une correction sûre, laisse-les vides.
 - Pour chaque CONFLIT trouvé par les règles, dis s'il est réel (garde-le dans "problemes" avec une correction) ou faux (ignore-le).
 - "ameliorations" : 0 à 4 idées pour enrichir la fiche ou la relier au reste du monde (liens possibles avec d'autres fiches, section manquante, pouvoir trop vague, élément mentionné sans fiche).
@@ -600,11 +621,24 @@ function verifierParRegles(cible, faitsCible, faitsAutres, fiches) {
   // 1) une seule naissance / race / origine… par sujet
   for (const a of faitsCible.filter((x) => UNIQUES.has(x.relation))) {
     for (const b of faitsAutres.filter((x) => x.relation === a.relation && normal(x.sujet) === normal(a.sujet))) {
-      const diff = a.relation === "naissance" || a.relation === "mort" || a.relation === "fondation" ? (anneeDe(a.valeur) !== null && anneeDe(b.valeur) !== null && anneeDe(a.valeur) !== anneeDe(b.valeur)) : normal(a.valeur) !== normal(b.valeur) && !normal(a.valeur).includes(normal(b.valeur)) && !normal(b.valeur).includes(normal(a.valeur));
+      const diff = ["naissance", "mort", "fondation", "destruction"].includes(a.relation) ? (anneeDe(a.valeur) !== null && anneeDe(b.valeur) !== null && anneeDe(a.valeur) !== anneeDe(b.valeur)) : normal(a.valeur) !== normal(b.valeur) && !normal(a.valeur).includes(normal(b.valeur)) && !normal(b.valeur).includes(normal(a.valeur));
       if (!diff) continue;
       const fb = fiches.find((f) => f.id === b.fiche_id);
       out.push({ gravite: "contradiction", titre: `${a.sujet} : ${a.relation} « ${a.valeur} » ici, « ${b.valeur} » dans ${fb ? fb.titre : "une autre fiche"}`, detail: `« ${a.extrait || a.valeur} » contre « ${b.extrait || b.valeur} ».`, autre: fb, extrait: a.extrait, couvre: [normal(String(anneeDe(b.valeur) ?? b.valeur))] });
     }
+  }
+  // 1 bis) une seule valeur à la fois (propriétaire, chef, lieu actuel…) : à vérifier, ça a pu changer
+  for (const a of faitsCible.filter((x) => ACTUELS.has(x.relation))) {
+    for (const b of faitsAutres.filter((x) => x.relation === a.relation && normal(x.sujet) === normal(a.sujet) && normal(x.valeur) !== normal(a.valeur) && !normal(x.valeur).includes(normal(a.valeur)) && !normal(a.valeur).includes(normal(x.valeur)))) {
+      const fb = fiches.find((f) => f.id === b.fiche_id);
+      out.push({ gravite: "risque", titre: `${a.sujet} : ${a.relation.replace(/_/g, " ")} « ${a.valeur} » ici, « ${b.valeur} » dans ${fb ? fb.titre : "une autre fiche"}`, detail: "Possible si ça a changé avec le temps : précise-le (date, événement) dans l'une des fiches.", autre: fb, extrait: a.extrait, couvre: [normal(b.valeur)] });
+    }
+  }
+  // 1 ter) alliés et ennemis en même temps
+  for (const a of faitsCible.filter((x) => x.relation === "allie_de" || x.relation === "ennemi_de")) {
+    const inverse = a.relation === "allie_de" ? "ennemi_de" : "allie_de";
+    const b = [...faitsCible, ...faitsAutres].find((x) => x.relation === inverse && ((normal(x.sujet) === normal(a.sujet) && normal(x.valeur) === normal(a.valeur)) || (normal(x.sujet) === normal(a.valeur) && normal(x.valeur) === normal(a.sujet))));
+    if (b) { const fb = fiches.find((f) => f.id === b.fiche_id); out.push({ gravite: "risque", titre: `${a.sujet} et ${a.valeur} : alliés et ennemis à la fois`, detail: `« ${a.extrait || a.relation} » contre « ${b.extrait || b.relation} »${fb ? ` (${fb.titre})` : ""}. Précise l'époque si l'alliance a changé.`, autre: fb, extrait: a.extrait, couvre: [normal(a.valeur)], couvreMot: /alli|ennemi|guerre/ }); }
   }
   // 2) liens à sens unique : A dit être le frère/l'enfant/l'époux de B, mais la fiche de B ne cite pas A
   for (const a of faitsCible.filter((x) => RECIPROQUES[x.relation])) {
@@ -680,7 +714,7 @@ async function verifierCoherence(profil, corps, fiches, monde, nomMonde) {
   const o = extraireJSON(rep.texte) || {};
   const faits = (Array.isArray(o.faits) ? o.faits : []).filter((x) => x && x.sujet && x.valeur).slice(0, 60).map((x) => ({
     fiche_id: cible.id, monde: cible.monde || monde, sujet: String(x.sujet).slice(0, 120), relation: RELATIONS.includes(String(x.relation)) ? String(x.relation) : "autre",
-    valeur: String(x.valeur).slice(0, 200), annee: ["naissance", "mort", "evenement", "fondation"].includes(String(x.relation)) ? anneeDe(x.valeur) : null, extrait: String(x.extrait || "").slice(0, 400) || null,
+    valeur: String(x.valeur).slice(0, 200), annee: ["naissance", "mort", "evenement", "fondation", "destruction"].includes(String(x.relation)) ? anneeDe(x.valeur) : null, extrait: String(x.extrait || "").slice(0, 400) || null,
   }));
   // faits enregistrés (remplacent les anciens de cette fiche)
   await db(`canon_faits?fiche_id=eq.${cible.id}`, { method: "DELETE" });

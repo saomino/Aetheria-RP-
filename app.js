@@ -1996,7 +1996,7 @@
 
   // carte des liens : nœuds = fiches, liens = faits du canon (frère de, membre de, vit à…) et [[liens]]
   const COULEURS_CAT = { personnages: "#e3b866", monde: "#7fc8f8", peuples: "#9c8cf0", histoire: "#d4a373", chroniques: "#a3b18a", bestiaire: "#e07a5f", magie: "#c77dff", factions: "#5fd3a8", divinites: "#f5d08a", objets: "#c9706b", regles: "#8a8f9c" };
-  const MOTS_RELATION = { parent_de: "parent de", enfant_de: "enfant de", frere_soeur_de: "frère/sœur", epoux_de: "époux", amant_de: "amour", allie_de: "allié", ennemi_de: "ennemi", maitre_de: "maître de", eleve_de: "élève de", membre_de: "membre de", dirige: "dirige", vit_a: "vit à", situe_dans: "situé dans", origine: "vient de", race: "race", cree_par: "créé par", possede: "possède" };
+  const MOTS_RELATION = { parent_de: "parent de", enfant_de: "enfant de", frere_soeur_de: "frère/sœur", epoux_de: "époux", amant_de: "amour", allie_de: "allié", ennemi_de: "ennemi", maitre_de: "maître de", eleve_de: "élève de", membre_de: "membre de", dirige: "dirige", vit_a: "vit à", situe_dans: "situé dans", origine: "vient de", race: "race", cree_par: "créé par", possede: "possède", possede_par: "appartient à", capitale: "capitale", gouverne_par: "gouverné par", frontiere_avec: "frontière", siege: "siège", chef: "chef", habitat: "vit dans", lieu_actuel: "se trouve à", participe_a: "a pris part à", culte: "culte", monnaie: "monnaie" };
   function grapheDesLiens(fiches, faits) {
     const parTitre = new Map(fiches.map((f) => [normal(f.titre), f]));
     const trouve = (t) => { const n = normal(t); if (!n) return null; return parTitre.get(n) || (n.length > 4 ? [...parTitre.entries()].find(([k]) => k.split(" ")[0] === n.split(" ")[0] && n.split(" ")[0].length > 3)?.[1] : null); };
@@ -2087,7 +2087,7 @@
     const dansMonde = (x) => ids.has(x.fiche_id);
     if (onglet === "chronologie") {
       const l = faits.filter((x) => dansMonde(x) && x.annee !== null && x.annee !== undefined).sort((a, b) => a.annee - b.annee);
-      const mots = { naissance: "naissance de", mort: "mort de", fondation: "fondation de", evenement: "" };
+      const mots = { naissance: "naissance de", mort: "mort de", fondation: "fondation de", destruction: "destruction de", evenement: "" };
       let prec = null;
       return entete + `<section class="panneau"><ol class="chrono">${l.map((x) => { const f = indexParId.get(x.fiche_id), an = x.annee !== prec ? `<span class="chrono-an">${esc(x.annee)}</span>` : `<span class="chrono-an discret">·</span>`; prec = x.annee;
         return `<li>${an}<span>${esc(mots[x.relation] ?? x.relation)} <b>${esc(x.sujet)}</b>${x.relation === "evenement" || !mots[x.relation] ? ` — ${esc(x.valeur)}` : ""} <a class="discret petit-texte" href="#/f/${encodeURIComponent(x.fiche_id)}">(${esc(f ? f.titre : "?")})</a></span></li>`; }).join("") || `<p class="discret">Aucune date dans le canon pour l'instant.</p>`}</ol>
