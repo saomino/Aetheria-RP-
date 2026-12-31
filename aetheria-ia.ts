@@ -730,22 +730,24 @@ async function verifierCoherence(profil, corps, fiches, monde, nomMonde) {
   const nf = (t) => normal(String(t || "").replace(/œ/g, "oe").replace(/Œ/g, "Oe"));
   const nettoyerV = (t) => String(t || "").replace(/\[\/?[a-z]+(=[^\]]*)?\]/gi, "").replace(/\[\[|\]\]|\*\*|__/g, "").replace(/\s+/g, " ").trim().replace(/[.;,]+$/, "");
   const VIDE = /^(aucun|aucune|inconnu|inconnue|neant|non|non connu|non defini|a definir|n a|nc|\?|-|—)( .*)?$/;
-  const CLES = [[/esp[eè]ce|^race$|^peuple$/, "race"], [/^(royaume|nationalite|origine|pays|patrie|royaume d origine)$/, "origine"], [/lieu de naissance|^naissance$|^ne a$|^nee a$/, "lieu_naissance"], [/arme/, "arme"], [/armure|protection/, "possede"], [/^rang$|^grade$/, "rang"], [/profession|m[ée]tier|fonction|occupation/, "metier"], [/[ée]l[ée]ment|affinit/, "element"], [/^magie$|^pouvoir|aptitude/, "pouvoir"], [/^[aâ]ge$/, "age"], [/^sexe$|^genre$/, "sexe"], [/^taille$/, "taille"], [/situation|^statut$/, "statut"], [/date de naissance|^ne en$|^nee en$/, "naissance"], [/^capitale$/, "capitale"], [/^monnaie/, "monnaie"], [/souverain|^roi$|^reine$|dirigeant|^chef$|empereur|imperatrice/, "gouverne_par"], [/langue/, "langue"], [/^population/, "population"], [/^habitat/, "habitat"], [/^titre/, "titre"]];
+  const CLES = [[/esp[eè]ce|^race$|^peuple$/, "race"], [/^(royaume|nationalite|origine|pays|patrie|royaume d origine)$/, "origine"], [/lieu de naissance|^naissance$|^ne a$|^nee a$/, "lieu_naissance"], [/arme/, "arme"], [/armure|protection/, "possede"], [/^rang$|^grade$/, "rang"], [/profession|m[ée]tier|fonction|occupation/, "metier"], [/[ée]l[ée]ment|affinit/, "element"], [/^magie$|^pouvoir|aptitude/, "pouvoir"], [/^[aâ]ge$/, "age"], [/^sexe$|^genre$/, "sexe"], [/^taille$/, "taille"], [/situation|^statut|etat civil/, "statut"], [/affiliation|allegeance|appartenance|faction|^ordre$|^guilde$|^clan$|^maison$/, "membre_de"], [/proprietaire|^maitre$|appartient a/, "possede_par"], [/collier|^objet|artefact/, "possede"], [/^poids$/, "taille"], [/date de naissance|^ne en$|^nee en$/, "naissance"], [/^capitale$/, "capitale"], [/^monnaie/, "monnaie"], [/souverain|^roi$|^reine$|dirigeant|^chef$|empereur|imperatrice/, "gouverne_par"], [/langue/, "langue"], [/^population/, "population"], [/^habitat/, "habitat"], [/^titre/, "titre"]];
   const FAMILLE = /^(pere|mere|frere|soeur|fils|fille|epoux|epouse|mari|femme|oncle|tante|grand pere|grand mere|cousin|cousine|demi frere|demi soeur|parent|parents)$/;
   const lus = [];
   const ajouterLu = (sujet, relation, valeur, extrait) => {
-    const v = nettoyerV(valeur); if (!sujet || !v || v.length > 180 || VIDE.test(normal(v))) return;
+    const v = nettoyerV(valeur); if (!sujet || !v || v.length > 180) return;
+    // « Arme : aucune », « Magie : aucune » sont des faits utiles (il n'en a pas) ; « inconnu » ne dit rien
+    if (VIDE.test(normal(v)) && !(["pouvoir", "arme"].includes(relation) && /^aucun/.test(normal(v)))) return;
     lus.push({ sujet: nettoyerV(sujet), relation, valeur: v, extrait });
   };
   const lienFamille = (role, nom, extrait) => {
-    const r = nf(role);
+    const r = nf(role).replace(/^(petit|petite|jeune) /, "");
     if (/^(pere|mere|parent|grand)/.test(r)) ajouterLu(nom, "parent_de", cible.titre, extrait);
     else if (/frere|soeur|cousin/.test(r)) ajouterLu(cible.titre, "frere_soeur_de", nom, extrait);
     else if (/fils|fille/.test(r)) ajouterLu(cible.titre, "parent_de", nom, extrait);
     else if (/epou|mari|femme/.test(r)) ajouterLu(cible.titre, "epoux_de", nom, extrait);
   };
   const lireLigne = (sujet, cle, valeur, extrait) => {
-    const c = nf(nettoyerV(cle)); if (!c || c.length > 40) return;
+    const c = nf(nettoyerV(cle)).replace(/^(petit|petite|grand|grande|jeune|aine|ainee|cadet|cadette|demi) (frere|soeur)$/, "$2").replace(/ (aine|ainee|cadet|cadette)$/, ""); if (!c || c.length > 40) return;
     if (FAMILLE.test(c)) { lienFamille(c, String(valeur).split(/\s+[-—–(]|,/)[0], extrait); return; }
     if (!sujet) return;
     const r = (CLES.find(([re]) => re.test(c)) || [])[1]; if (!r) return;
@@ -769,7 +771,7 @@ async function verifierCoherence(profil, corps, fiches, monde, nomMonde) {
     }
     // « Néfer — Père », « Shen Wenbo - Père. Forgeron… » : les lignes suivantes parlent de cette personne
     const fam = ligne.match(/^([A-ZÀ-Ý][^-—–:.]{1,40}?)\s+[-—–]\s+([A-Za-zÀ-ÿ-]+(?:\s[a-zà-ÿ-]+)?)\b/);
-    if (fam && FAMILLE.test(nf(fam[2]))) { lienFamille(fam[2], fam[1], brute.trim().slice(0, 300)); sujet = fam[1].trim(); continue; }
+    if (fam && FAMILLE.test(nf(fam[2]).replace(/^(petit|petite|grand|grande|jeune|demi) (frere|soeur)$/, "$2"))) { lienFamille(fam[2], fam[1], brute.trim().slice(0, 300)); sujet = fam[1].trim(); continue; }
     for (const seg of ligne.split("|")) { const m = seg.trim().match(/^([^:]{2,40})\s*:\s*(.{1,180})$/); if (m) lireLigne(sujet, m[1], m[2], brute.trim().slice(0, 300)); }
   }
   for (const x of lus) {
@@ -801,7 +803,7 @@ async function verifierCoherence(profil, corps, fiches, monde, nomMonde) {
     if (faits.some((y, i) => i < k && y.relation === x.relation && normal(y.sujet) === normal(x.sujet) && (normal(nettoyerV(y.valeur)) === nv || (x.relation === "age" && num && normal(y.valeur).includes(num))))) faits.splice(k, 1);
   }
   // les faits de l'IA aussi : sans balises de couleur, sans « inconnu »
-  for (let k = faits.length - 1; k >= 0; k--) { faits[k].valeur = nettoyerV(faits[k].valeur); faits[k].sujet = nettoyerV(faits[k].sujet); if (!faits[k].valeur || VIDE.test(normal(faits[k].valeur))) faits.splice(k, 1); }
+  for (let k = faits.length - 1; k >= 0; k--) { faits[k].valeur = nettoyerV(faits[k].valeur); faits[k].sujet = nettoyerV(faits[k].sujet); if (!faits[k].valeur || (VIDE.test(normal(faits[k].valeur)) && !(["pouvoir", "arme"].includes(faits[k].relation) && /^aucun/.test(normal(faits[k].valeur))))) faits.splice(k, 1); }
   // faits enregistrés (remplacent les anciens de cette fiche)
   await db(`canon_faits?fiche_id=eq.${cible.id}`, { method: "DELETE" });
   if (faits.length) await db("canon_faits", { method: "POST", body: JSON.stringify(faits) });
