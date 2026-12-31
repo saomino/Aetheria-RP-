@@ -559,7 +559,7 @@ async function envoyerDiscord(profil, corps) {
    ===================================================================== */
 const RELATIONS = [
   // êtres vivants
-  "naissance", "mort", "age", "race", "origine", "vit_a", "membre_de", "dirige", "parent_de", "enfant_de", "frere_soeur_de", "epoux_de", "amant_de", "allie_de", "ennemi_de", "maitre_de", "eleve_de", "pouvoir", "arme", "rang", "titre",
+  "naissance", "mort", "age", "sexe", "race", "origine", "vit_a", "metier", "apparence", "taille", "statut", "objectif", "trait_caractere", "membre_de", "dirige", "parent_de", "enfant_de", "frere_soeur_de", "epoux_de", "amant_de", "allie_de", "ennemi_de", "maitre_de", "eleve_de", "pouvoir", "arme", "rang", "titre",
   // lieux, royaumes, régions
   "situe_dans", "capitale", "gouverne_par", "monnaie", "frontiere_avec", "langue", "climat", "population", "ressource",
   // factions, peuples, créatures
@@ -593,7 +593,7 @@ Réponds UNIQUEMENT en JSON, sans texte autour :
  "ameliorations": [ {"titre":"idée en une ligne","detail":"comment l'intégrer, cohérent avec le monde","fiches":["fiches liées éventuelles"]} ]
 }
 Règles :
-- "faits" : 5 à 40 faits SÛRS de la fiche à vérifier. Le sujet est souvent la fiche elle-même. N'invente rien. Selon le genre de fiche :
+- "faits" : TOUS les faits importants et sûrs de la fiche à vérifier (souvent 20 à 60 pour une fiche détaillée, jamais seulement 5) : chaque ligne d'identité, chaque membre de la famille, chaque arme et équipement important, chaque lieu, chaque date, chaque limite de pouvoir. Le sujet est souvent la fiche elle-même. N'invente rien. Selon le genre de fiche :
   · personnage, divinité : dates, race, origine, lieu de vie, liens (famille, maître, alliés, ennemis, faction), pouvoirs, armes, rang, titre, domaine ;
   · lieu, royaume, ville, région : situe_dans, capitale, gouverne_par, monnaie, frontiere_avec, langue, climat, population, ressource, fondation, destruction ;
   · faction, guilde, ordre : chef, siege, but, fondation, allie_de, ennemi_de, membres connus (sujet = le membre, relation membre_de) ;
@@ -720,10 +720,32 @@ async function verifierCoherence(profil, corps, fiches, monde, nomMonde) {
     await annuler();
     throw new ErreurIA(`L'IA n'a pas rendu une réponse lisible pour « ${cible.titre} » (fiche peut-être trop longue). Réessaie : la fiche n'a pas été marquée comme vérifiée.`, 502);
   }
-  const faits = (Array.isArray(o.faits) ? o.faits : []).filter((x) => x && x.sujet && x.valeur).slice(0, 60).map((x) => ({
+  const faits = (Array.isArray(o.faits) ? o.faits : []).filter((x) => x && x.sujet && x.valeur).slice(0, 90).map((x) => ({
     fiche_id: cible.id, monde: cible.monde || monde, sujet: String(x.sujet).slice(0, 120), relation: RELATIONS.includes(String(x.relation)) ? String(x.relation) : "autre",
     valeur: String(x.valeur).slice(0, 200), annee: ["naissance", "mort", "evenement", "fondation", "destruction"].includes(String(x.relation)) ? anneeDe(x.valeur) : null, extrait: String(x.extrait || "").slice(0, 400) || null,
   }));
+  // faits sûrs lus sans IA : l'encadré d'infos et les lignes « Clé : valeur » du texte (identité, arme, rang…)
+  const CLES = [[/esp[eè]ce|race|peuple/, "race"], [/^(royaume|nationalite|origine|pays|patrie|lieu de naissance)$/, "origine"], [/arme/, "arme"], [/armure|protection/, "possede"], [/rang|grade|niveau/, "rang"], [/profession|m[ée]tier|fonction|occupation/, "metier"], [/[ée]l[ée]ment|affinit/, "element"], [/magie|pouvoir|aptitude|don\b/, "pouvoir"], [/[aâ]ge/, "age"], [/sexe|genre/, "sexe"], [/taille|hauteur/, "taille"], [/situation|statut/, "statut"], [/naissance|n[ée] le|n[ée] en/, "naissance"], [/capitale/, "capitale"], [/monnaie/, "monnaie"], [/souverain|roi|reine|dirigeant|chef|empereur/, "gouverne_par"], [/langue/, "langue"], [/population/, "population"], [/habitat/, "habitat"], [/titre/, "titre"], [/p[eè]re|m[eè]re|fr[eè]re|s[oœ]ur|fils|fille|[ée]poux|[ée]pouse|parent/, "parent_de"]];
+  const lus = [];
+  const lireLigne = (cle, valeur, extrait) => {
+    const c = normal(cle), v = String(valeur || "").replace(/\[\[|\]\]|\*\*/g, "").trim();
+    if (!c || !v || v.length > 180 || c.length > 40) return;
+    const r = (CLES.find(([re]) => re.test(c)) || [])[1]; if (!r) return;
+    // « Père : Shen Wenbo » → Shen Wenbo parent_de la fiche
+    if (r === "parent_de") { const nomP = v.split(/\s+[-—–(]|,/)[0].trim(); if (/p[eè]re|m[eè]re|parent/.test(c)) lus.push({ sujet: nomP, relation: "parent_de", valeur: cible.titre, extrait }); else if (/fr[eè]re|s[oœ]ur/.test(c)) lus.push({ sujet: cible.titre, relation: "frere_soeur_de", valeur: nomP, extrait }); else if (/fils|fille/.test(c)) lus.push({ sujet: cible.titre, relation: "parent_de", valeur: nomP, extrait }); else lus.push({ sujet: cible.titre, relation: "epoux_de", valeur: nomP, extrait }); return; }
+    lus.push({ sujet: cible.titre, relation: r, valeur: v, extrait });
+  };
+  for (const i of (cible.infos || [])) if (i && i.cle) lireLigne(i.cle, i.valeur, `${i.cle} : ${i.valeur}`);
+  for (const ligne of String(cible.contenu || "").split(/\n/)) {
+    // « Shen Wenbo - Père. Forgeron… » (le nom d'abord, puis le lien)
+    const fam = ligne.replace(/\[\[|\]\]|\*\*|^[\s*\-•#]+/g, "").match(/^([A-ZÀ-Ý][^-—–:.]{2,40}?)\s+[-—–]\s+(P[eè]re|M[eè]re|Fr[eè]re|S[oœ]ur|Fils|Fille|[ÉE]poux|[ÉE]pouse|Mari|Femme|Oncle|Tante|Grand-p[eè]re|Grand-m[eè]re)\b/);
+    if (fam) { lireLigne(fam[2], fam[1], ligne.trim().slice(0, 300)); continue; }
+    for (const seg of ligne.split("|")) { const m = seg.replace(/\[\/?or\]|^[\s*\-•#]+/g, "").trim().match(/^([^:]{2,40})\s*:\s*(.{1,180})$/); if (m) lireLigne(m[1], m[2], ligne.trim().slice(0, 300)); }
+  }
+  for (const x of lus) {
+    if (faits.some((y) => y.relation === x.relation && normal(y.valeur) === normal(x.valeur) && normal(y.sujet) === normal(x.sujet))) continue;
+    faits.push({ fiche_id: cible.id, monde: cible.monde || monde, sujet: String(x.sujet).slice(0, 120), relation: x.relation, valeur: String(x.valeur).slice(0, 200), annee: x.relation === "naissance" ? anneeDe(x.valeur) : null, extrait: String(x.extrait || "").slice(0, 400) || null });
+  }
   // faits enregistrés (remplacent les anciens de cette fiche)
   await db(`canon_faits?fiche_id=eq.${cible.id}`, { method: "DELETE" });
   if (faits.length) await db("canon_faits", { method: "POST", body: JSON.stringify(faits) });
