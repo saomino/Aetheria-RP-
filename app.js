@@ -124,6 +124,7 @@
     chercher: '<circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/>',
     menu: '<circle cx="5.5" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="18.5" cy="12" r="1.3" fill="currentColor"/>',
     fleche: '<path d="M9 5l7 7-7 7"/>',
+    bouclier: '<path d="M12 3l7 3v5c0 5-3 8.5-7 10-4-1.5-7-5-7-10V6z"/><path d="M9 12l2 2 4-4"/>',
     plume: '<path d="M20 4C11 4 6 10 5 19"/><path d="M5 19c4-1 9-4 11-9"/><path d="M9 13h4"/>',
   };
   const icone = (n, cls = "ic") => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n] || ""}</svg>`;
@@ -162,7 +163,7 @@
       </div>
       <div class="nav-laterale">
         <form class="nav-recherche" id="nav-recherche" role="search">${icone("chercher")}<input type="search" name="q" placeholder="Rechercher…" aria-label="Rechercher une fiche"></form>
-        <nav class="nav-liens" aria-label="Navigation principale">${tabs.map(lien).join("")}<a href="#/ia" class="nav-lien${route.startsWith("/ia") ? " actif" : ""}">${icone("ia")}<span>Assistant IA</span></a></nav>
+        <nav class="nav-liens" aria-label="Navigation principale">${tabs.map(lien).join("")}<a href="#/ia" class="nav-lien${route.startsWith("/ia") ? " actif" : ""}">${icone("ia")}<span>Assistant IA</span></a><a href="#/coherence" class="nav-lien${route.startsWith("/coherence") ? " actif" : ""}">${icone("bouclier")}<span>Gardien du canon</span></a></nav>
         ${nouveau}
         ${m && m.profil ? `<div class="nav-moi">${esc(m.profil.pseudo || "")}${estAdmin() ? ` <span class="badge-admin">admin</span>` : ""}</div>` : ""}
       </div>`;
@@ -175,7 +176,7 @@
       fond.innerHTML = `<div class="feuille" role="dialog" aria-label="Plus">
         <div class="feuille-poignee"></div>
         ${nouveau ? `<div class="feuille-creer">${nouveau}</div>` : ""}
-        <nav class="feuille-liens">${[tabs[4], tabs[5]].map(lien).join("")}<a class="nav-lien" href="#/ia">${icone("ia")}<span>Assistant IA</span></a><a class="nav-lien" href="#/creer-ia">${icone("plume")}<span>Créer un personnage avec l'IA</span></a>${lien(tabs[6])}</nav>
+        <nav class="feuille-liens">${[tabs[4], tabs[5]].map(lien).join("")}<a class="nav-lien" href="#/ia">${icone("ia")}<span>Assistant IA</span></a><a class="nav-lien" href="#/coherence">${icone("bouclier")}<span>Gardien du canon</span></a><a class="nav-lien" href="#/creer-ia">${icone("plume")}<span>Créer un personnage avec l'IA</span></a>${lien(tabs[6])}</nav>
       </div>`;
       const fermer = () => { fond.classList.remove("ouvert"); setTimeout(() => fond.remove(), 250); };
       fond.onclick = (e) => { if (e.target === fond || e.target.closest("a")) fermer(); };
@@ -699,9 +700,11 @@
       estMembre() ? ["#/nouveau", "plume", "Écrire une fiche", "Personnage, lieu, créature…"] : !m ? ["#/connexion", "moi", "Se connecter", "Pour écrire dans le wiki"] : null,
       estMembre() ? ["#/creer-ia", "ia", "Créer avec l'IA", "Un personnage cohérent avec le lore"] : null,
       ["#/ia", "wiki", "Assistant IA", "Questions sur le lore"],
+      ["#/coherence", "bouclier", "Gardien du canon", "Incohérences, chronologie, canon"],
       ["#/des", "des", "Lancer les dés", "Attaque, défense, soutien"],
     ].filter(Boolean);
     return `
+      <div id="bandeau-alertes"></div>
       <section class="accueil-hero">
         <div class="ah-ciel" aria-hidden="true"></div>
         <p class="ah-sur">${esc(CFG.MONDE_ICONE || "✧")} Encyclopédie</p>
@@ -732,7 +735,8 @@
       ${tuilesCategories(fiches)}
       <div class="actions-rapides actions-ia">
         ${estMembre() ? `<a class="action-rapide" href="#/creer-ia">${icone("ia")}<span><b>Créer un personnage avec l'IA</b><small>Race, rôle, royaume… l'IA écrit une fiche cohérente avec le wiki.</small></span></a>` : ""}
-        <a class="action-rapide" href="#/ia">${icone("wiki")}<span><b>Assistant IA</b><small>Une question sur le lore, ou vérifier la cohérence du wiki.</small></span></a>
+        <a class="action-rapide" href="#/ia">${icone("wiki")}<span><b>Assistant IA</b><small>Une question sur le lore.</small></span></a>
+        <a class="action-rapide" href="#/coherence">${icone("bouclier")}<span><b>Gardien du canon</b><small>Incohérences entre les fiches, chronologie et canon du monde.</small></span></a>
       </div>
       <h2 class="titre-section">Toutes les fiches</h2>
       ${fiches.length ? `<div class="grille">${fiches.map((f) => carte(f, auteurs)).join("")}</div>` : vide("Aucune fiche pour l'instant.")}`;
@@ -1870,6 +1874,7 @@
         ${p.correction_avant && peut ? `<button class="btn petit btn-or" data-appliquer="${esc(p.id)}">✔ Appliquer la correction</button>` : ""}
         ${estMembre() ? `<button class="btn petit" data-ignorer="${esc(p.id)}">${p.gravite === "suggestion" ? "Pas intéressé" : "Ignorer"}</button>` : ""}
         ${estMembre() && p.gravite !== "suggestion" ? `<button class="btn petit" data-regle="${esc(p.id)}">Réglé à la main</button>` : ""}
+        ${estMembre() ? fichesACreer(p).filter((n) => !indexTitres.has(normal(n))).slice(0, 4).map((n) => `<button class="btn petit" data-brouillon="${esc(n)}" data-source="${esc(p.fiche_id)}">✍️ Brouillon : ${esc(n)}</button>`).join("") : ""}
       </div>
     </div>`;
   }
@@ -1900,6 +1905,8 @@
     const [liste, etats] = await Promise.all([api.listerCoherence(id), api.etatsCoherence()]);
     if (liste === null) { zone.innerHTML = `<p class="discret">La vérification de cohérence n'est pas encore installée (script <code>coherence.sql</code>).</p>`; return; }
     const etat = etats.find((e) => e.fiche_id === id);
+    const faitsFiche = etat ? (await api.listerFaits()).filter((x) => x.fiche_id === id).length : 0;
+    const fiche = indexParId.get(id), sc = fiche ? scoreFiche(fiche, liste, faitsFiche, !!etat) : null;
     const ordre = { contradiction: 0, risque: 1, suggestion: 2 };
     const ici = liste.filter((p) => p.fiche_id === id).sort((a, b) => ordre[a.gravite] - ordre[b.gravite]);
     const ailleurs = liste.filter((p) => p.fiche_id !== id && p.gravite !== "suggestion");
@@ -1907,6 +1914,7 @@
     const badge = $("#badge-coherence");
     if (badge) { badge.hidden = !graves; badge.textContent = `⚠️ ${graves} point${graves > 1 ? "s" : ""} de cohérence`; }
     zone.innerHTML = `
+      ${sc ? `<div class="score-fiche"><span class="pastille-score ${couleurScore(sc.score)}">${sc.score}</span><span><b>Score de cohérence</b>${sc.manque.length ? `<br><small class="discret">Pour 100 : ${esc(sc.manque.join(" · "))}</small>` : "<br><small class=\"discret\">Parfait !</small>"}</span></div>` : ""}
       ${ici.length ? ici.map((p) => htmlProbleme(p, id)).join("") : `<p class="discret">${etat ? "✅ Rien à signaler pour cette fiche." : "Cette fiche n'a pas encore été vérifiée."}</p>`}
       ${ailleurs.length ? `<details class="coh-ailleurs"><summary>${ailleurs.length} point${ailleurs.length > 1 ? "s" : ""} à corriger dans d'autres fiches</summary>${ailleurs.map((p) => htmlProbleme(p, id)).join("")}</details>` : ""}
       <div class="rangee">
@@ -1914,12 +1922,154 @@
         <a class="btn petit" href="#/coherence">Tout le wiki</a>
       </div>
       <p class="discret petit-texte">${etat ? `Vérifiée le ${dateFr(etat.verifie_le)}. ` : ""}La vérification se relance toute seule à chaque enregistrement de la fiche. Rien n'est modifié sans ton accord.</p>`;
-    brancherBoutonsCoherence(zone, liste, () => brancherCoherence(id));
+    brancherBoutonsCoherence(zone, liste, () => { cacheAlertes = null; majAlertesNav(); brancherCoherence(id); });
+    brancherBrouillons(zone);
     const b = $("#coh-relancer");
     if (b) b.onclick = async () => {
       const stop = attenteIA(zone, ["L'archiviste relit la fiche…", "Il note les faits (dates, liens, lieux)…", "Il les compare au reste du monde…", "Il prépare ses corrections…"]);
       try { await avecDelai(api.ia("coherence", { fiche_id: id, force: true })); stop(); brancherCoherence(id); }
       catch (e) { stop(); brancherCoherence(id).then(() => zone.insertAdjacentHTML("afterbegin", `<p class="note erreur-note">⚠️ ${esc(e.message)}</p>`)); }
+    };
+  }
+
+  /* ---------- Gardien : score, fiches à créer, carte des liens, alertes de l'auteur ---------- */
+  // score de cohérence d'une fiche (null = jamais vérifiée) et ce qui manque pour 100
+  function scoreFiche(f, problemes, nbFaits, verifiee) {
+    if (!verifiee) return null;
+    const p = problemes.filter((x) => x.fiche_id === f.id);
+    const manque = [];
+    let s = 100;
+    const c = p.filter((x) => x.gravite === "contradiction").length, r = p.filter((x) => x.gravite === "risque").length, i = p.filter((x) => x.gravite === "suggestion").length;
+    if (c) { s -= 20 * c; manque.push(`${c} contradiction${c > 1 ? "s" : ""} (−${20 * c})`); }
+    if (r) { s -= 8 * r; manque.push(`${r} point${r > 1 ? "s" : ""} à vérifier (−${8 * r})`); }
+    if (i) { s -= Math.min(9, 3 * i); manque.push(`${i} idée${i > 1 ? "s" : ""} non traitée${i > 1 ? "s" : ""} (−${Math.min(9, 3 * i)})`); }
+    if (!f.resume) { s -= 5; manque.push("pas de résumé (−5)"); }
+    if (!urlSure(f.image_url)) { s -= 5; manque.push("pas d'image (−5)"); }
+    if ((f.infos || []).filter((x) => x && x.valeur).length < 3) { s -= 5; manque.push("moins de 3 infos dans l'encadré (−5)"); }
+    if (nbFaits < 5) { s -= 10; manque.push("fiche trop maigre : moins de 5 faits clairs (−10)"); }
+    return { score: Math.max(0, s), manque };
+  }
+  const couleurScore = (s) => s === null ? "" : s >= 85 ? "score-bon" : s >= 60 ? "score-moyen" : "score-faible";
+  // noms des fiches à créer, tirés des suggestions « Fiche(s) à créer : A, B »
+  const fichesACreer = (p) => /^Fiches? à créer : /.test(p.titre || "") ? p.titre.replace(/^Fiches? à créer : /, "").split(/,\s*/).map((x) => x.trim()).filter(Boolean) : [];
+  async function brouillonFiche(titre, sourceId, bouton) {
+    if (bouton) { bouton.disabled = true; bouton.textContent = "✍️ L'IA écrit…"; }
+    try {
+      const r = await avecDelai(api.ia("brouillon", { titre, source_id: sourceId || null }));
+      const f = r.fiche, cat = catParId(f.categorie) || catParId("personnages"), champs = (cat && cat.champs) || [];
+      pages.editeur.prefill = { categorie: f.categorie, titre: f.titre, resume: f.resume, contenu: f.contenu,
+        infos: Object.entries(f.infos || {}).map(([cle, valeur]) => ({ cle: champs.find((x) => normal(x) === normal(cle)) || cle, valeur: String(valeur) })) };
+      toast(`Brouillon de « ${f.titre} » prêt : relis-le avant de publier.`);
+      location.hash = "#/nouveau?cat=" + encodeURIComponent(f.categorie);
+    } catch (e) { toast(e.message, "erreur"); if (bouton) { bouton.disabled = false; bouton.textContent = `✍️ Brouillon : ${titre}`; } }
+  }
+  function brancherBrouillons(racine) {
+    $$("[data-brouillon]", racine).forEach((b) => (b.onclick = () => brouillonFiche(b.dataset.brouillon, b.dataset.source, b)));
+  }
+  // alertes de l'auteur : points ouverts sur SES fiches (badge dans le menu + bandeau à l'accueil)
+  let cacheAlertes = null;
+  async function mesAlertes(forcer) {
+    const m = moi(); if (!m || !m.user || api.mode === "demo") return null;
+    if (cacheAlertes && !forcer && Date.now() - cacheAlertes.t < 60000) return cacheAlertes;
+    const [liste, fiches] = await Promise.all([api.listerCoherence(null), api.listerFiches()]);
+    if (!liste) return null;
+    const miennes = new Set(fiches.filter((f) => f.auteur_id === m.user.id).map((f) => f.id));
+    const l = liste.filter((p) => miennes.has(p.fiche_id) && p.gravite !== "suggestion");
+    cacheAlertes = { t: Date.now(), n: l.length, fiches: new Set(l.map((p) => p.fiche_id)).size };
+    return cacheAlertes;
+  }
+  async function majAlertesNav() {
+    try {
+      const a = await mesAlertes(); if (!a) return;
+      $$('a[href="#/coherence"]').forEach((el) => {
+        let b = el.querySelector(".nav-alerte");
+        if (!a.n) { if (b) b.remove(); return; }
+        if (!b) { b = document.createElement("span"); b.className = "nav-alerte"; el.appendChild(b); }
+        b.textContent = a.n > 99 ? "99+" : a.n; b.title = `${a.n} point${a.n > 1 ? "s" : ""} de cohérence sur tes fiches`;
+      });
+      const plus = $("#ouvrir-plus");
+      if (plus) plus.classList.toggle("a-alerte", !!a.n);
+      const zone = $("#bandeau-alertes");
+      if (zone) zone.innerHTML = a.n ? `<a class="bandeau-alerte" href="#/coherence?vue=problemes&g=miennes">⚠️ <b>${a.n} point${a.n > 1 ? "s" : ""} de cohérence</b> sur ${a.fiches} de tes fiches — voir</a>` : "";
+    } catch (e) {}
+  }
+
+  // carte des liens : nœuds = fiches, liens = faits du canon (frère de, membre de, vit à…) et [[liens]]
+  const COULEURS_CAT = { personnages: "#e3b866", monde: "#7fc8f8", peuples: "#9c8cf0", histoire: "#d4a373", chroniques: "#a3b18a", bestiaire: "#e07a5f", magie: "#c77dff", factions: "#5fd3a8", divinites: "#f5d08a", objets: "#c9706b", regles: "#8a8f9c" };
+  const MOTS_RELATION = { parent_de: "parent de", enfant_de: "enfant de", frere_soeur_de: "frère/sœur", epoux_de: "époux", amant_de: "amour", allie_de: "allié", ennemi_de: "ennemi", maitre_de: "maître de", eleve_de: "élève de", membre_de: "membre de", dirige: "dirige", vit_a: "vit à", situe_dans: "situé dans", origine: "vient de", race: "race", cree_par: "créé par", possede: "possède" };
+  function grapheDesLiens(fiches, faits) {
+    const parTitre = new Map(fiches.map((f) => [normal(f.titre), f]));
+    const trouve = (t) => { const n = normal(t); if (!n) return null; return parTitre.get(n) || (n.length > 4 ? [...parTitre.entries()].find(([k]) => k.split(" ")[0] === n.split(" ")[0] && n.split(" ")[0].length > 3)?.[1] : null); };
+    const aretes = new Map();
+    for (const x of faits) {
+      const a = fiches.find((f) => f.id === x.fiche_id); if (!a) continue;
+      const s = trouve(x.sujet) || a, v = trouve(x.valeur);
+      for (const [p, q] of [[s, v], s.id !== a.id ? [a, s] : [null, null]]) {
+        if (!p || !q || p.id === q.id) continue;
+        const k = [p.id, q.id].sort().join("|");
+        if (!aretes.has(k)) aretes.set(k, { a: p.id, b: q.id, rel: new Set() });
+        aretes.get(k).rel.add(MOTS_RELATION[x.relation] || x.relation.replace(/_/g, " "));
+      }
+    }
+    const ids = new Set([...aretes.values()].flatMap((e) => [e.a, e.b]));
+    return { noeuds: fiches.filter((f) => ids.has(f.id)), aretes: [...aretes.values()].map((e) => ({ ...e, rel: [...e.rel].slice(0, 3).join(", ") })) };
+  }
+  function dessinerCarte(zone, g) {
+    const W = 1000, H = 800, N = g.noeuds.length;
+    if (!N) { zone.innerHTML = `<p class="discret">Pas encore de liens : lance « Vérifier tout le wiki » pour remplir le canon.</p>`; return; }
+    const pos = new Map(g.noeuds.map((f, i) => [f.id, { x: W / 2 + Math.cos(i * 2.4) * (60 + i * 6), y: H / 2 + Math.sin(i * 2.4) * (60 + i * 6), vx: 0, vy: 0 }]));
+    const deg = new Map(); for (const e of g.aretes) { deg.set(e.a, (deg.get(e.a) || 0) + 1); deg.set(e.b, (deg.get(e.b) || 0) + 1); }
+    // disposition par forces (calculée une fois)
+    for (let it = 0; it < 320; it++) {
+      const t = 1 - it / 320, ps = [...pos.values()];
+      for (let i = 0; i < ps.length; i++) for (let j = i + 1; j < ps.length; j++) {
+        const a = ps[i], b = ps[j]; let dx = a.x - b.x, dy = a.y - b.y, d2 = dx * dx + dy * dy + 0.01;
+        if (d2 > 160000) continue;
+        const f = 2600 / d2; a.vx += dx * f; a.vy += dy * f; b.vx -= dx * f; b.vy -= dy * f;
+      }
+      for (const e of g.aretes) { const a = pos.get(e.a), b = pos.get(e.b), dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, f = (d - 110) * 0.012; a.vx += dx / d * f * d * 0.05; a.vy += dy / d * f * d * 0.05; b.vx -= dx / d * f * d * 0.05; b.vy -= dy / d * f * d * 0.05; }
+      for (const p of ps) { p.vx += (W / 2 - p.x) * 0.004; p.vy += (H / 2 - p.y) * 0.004; p.x += Math.max(-20, Math.min(20, p.vx)) * t; p.y += Math.max(-20, Math.min(20, p.vy)) * t; p.vx *= 0.5; p.vy *= 0.5; }
+    }
+    const xs = [...pos.values()].map((p) => p.x), ys = [...pos.values()].map((p) => p.y);
+    const vb = [Math.min(...xs) - 60, Math.min(...ys) - 40, Math.max(...xs) - Math.min(...xs) + 120, Math.max(...ys) - Math.min(...ys) + 80];
+    zone.innerHTML = `<div class="carte-outils"><input type="search" id="carte-cherche" placeholder="Trouver une fiche…"><span class="discret petit-texte">${N} fiches · ${g.aretes.length} liens · touche un nom pour voir ses liens</span></div>
+      <div class="carte-cadre"><svg id="carte-svg" viewBox="${vb.join(" ")}" preserveAspectRatio="xMidYMid meet">
+      <g class="carte-aretes">${g.aretes.map((e, i) => { const a = pos.get(e.a), b = pos.get(e.b); return `<line data-i="${i}" data-a="${esc(e.a)}" data-b="${esc(e.b)}" x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}"><title>${esc(e.rel)}</title></line>`; }).join("")}</g>
+      <g class="carte-noeuds">${g.noeuds.map((f) => { const p = pos.get(f.id), r = 5 + Math.min(10, (deg.get(f.id) || 1) * 1.4); return `<g class="noeud" data-id="${esc(f.id)}" transform="translate(${p.x.toFixed(1)},${p.y.toFixed(1)})"><circle r="${r.toFixed(1)}" fill="${COULEURS_CAT[f.categorie] || "#aaa"}"${f.canon_valide ? ' class="canon"' : ""}/><text y="${(r + 12).toFixed(1)}">${esc(f.titre.length > 22 ? f.titre.slice(0, 21) + "…" : f.titre)}</text></g>`; }).join("")}</g>
+      </svg></div>
+      <div id="carte-info" class="carte-info discret petit-texte">Les couleurs suivent les catégories. Pince ou fais glisser pour zoomer et te déplacer.</div>
+      <div class="carte-legende">${Object.entries(COULEURS_CAT).filter(([k]) => g.noeuds.some((f) => f.categorie === k)).map(([k, c]) => `<span><i style="background:${c}"></i>${esc((catParId(k) || { nom: k }).nom)}</span>`).join("")}</div>`;
+    const svg = $("#carte-svg"), info = $("#carte-info");
+    let vue = [...vb];
+    const appliquer = () => svg.setAttribute("viewBox", vue.map((v) => v.toFixed(1)).join(" "));
+    const choisir = (id) => {
+      const voisins = new Set([id]);
+      $$("line", svg).forEach((l) => { const on = l.dataset.a === id || l.dataset.b === id; l.classList.toggle("on", on); if (on) { voisins.add(l.dataset.a); voisins.add(l.dataset.b); } });
+      $$(".noeud", svg).forEach((n) => { n.classList.toggle("estompe", !voisins.has(n.dataset.id)); n.classList.toggle("choisi", n.dataset.id === id); });
+      const f = indexParId.get(id), liens = g.aretes.filter((e) => e.a === id || e.b === id);
+      info.innerHTML = `<b><a href="#/f/${encodeURIComponent(id)}">${esc(f ? f.titre : "?")} ›</a></b><br>${liens.map((e) => { const o = indexParId.get(e.a === id ? e.b : e.a); return `${esc(e.rel)} — <a href="#/f/${encodeURIComponent(o ? o.id : "")}">${esc(o ? o.titre : "?")}</a>`; }).join("<br>") || "aucun lien"}`;
+    };
+    $$(".noeud", svg).forEach((n) => n.addEventListener("click", (e) => { e.stopPropagation(); choisir(n.dataset.id); }));
+    svg.addEventListener("click", () => { $$(".on", svg).forEach((l) => l.classList.remove("on")); $$(".noeud", svg).forEach((n) => n.classList.remove("estompe", "choisi")); });
+    // zoom et déplacement (souris, doigt, pincement)
+    const pts = new Map(); let depart = null;
+    const versSvg = (cx, cy) => { const r = svg.getBoundingClientRect(); return [vue[0] + (cx - r.left) / r.width * vue[2], vue[1] + (cy - r.top) / r.height * vue[3]]; };
+    const zoomer = (k, cx, cy) => { const [x, y] = versSvg(cx, cy); const w = Math.max(80, Math.min(vb[2] * 3, vue[2] * k)), h = w * vue[3] / vue[2]; vue = [x - (x - vue[0]) * w / vue[2], y - (y - vue[1]) * h / vue[3], w, h]; appliquer(); };
+    svg.addEventListener("wheel", (e) => { e.preventDefault(); zoomer(e.deltaY > 0 ? 1.15 : 0.87, e.clientX, e.clientY); }, { passive: false });
+    svg.addEventListener("pointerdown", (e) => { pts.set(e.pointerId, [e.clientX, e.clientY]); depart = { vue: [...vue], pts: new Map(pts) }; });
+    svg.addEventListener("pointermove", (e) => {
+      if (!pts.has(e.pointerId) || !depart) return;
+      pts.set(e.pointerId, [e.clientX, e.clientY]);
+      const r = svg.getBoundingClientRect(), l = [...pts.values()], l0 = [...depart.pts.values()];
+      if (l.length === 1 && l0.length === 1) { const dx = (l[0][0] - l0[0][0]) / r.width * depart.vue[2], dy = (l[0][1] - l0[0][1]) / r.height * depart.vue[3]; vue = [depart.vue[0] - dx, depart.vue[1] - dy, depart.vue[2], depart.vue[3]]; appliquer(); }
+      else if (l.length === 2 && l0.length === 2) { const d = Math.hypot(l[0][0] - l[1][0], l[0][1] - l[1][1]), d0 = Math.hypot(l0[0][0] - l0[1][0], l0[0][1] - l0[1][1]) || 1; vue = [...depart.vue]; zoomer(d0 / d, (l[0][0] + l[1][0]) / 2, (l[0][1] + l[1][1]) / 2); }
+    });
+    const fin = (e) => { pts.delete(e.pointerId); depart = pts.size ? { vue: [...vue], pts: new Map(pts) } : null; };
+    svg.addEventListener("pointerup", fin); svg.addEventListener("pointercancel", fin);
+    $("#carte-cherche").oninput = (e) => {
+      const q = normal(e.target.value); if (q.length < 2) return;
+      const f = g.noeuds.find((x) => normal(x.titre).includes(q)); if (!f) return;
+      const p = pos.get(f.id); vue = [p.x - 220, p.y - 170, 440, 340]; appliquer(); choisir(f.id);
     };
   }
 
@@ -1930,7 +2080,7 @@
     const fiches = await api.listerFiches();
     const ids = new Set(fiches.map((f) => f.id));
     const [liste, faits, etats] = await Promise.all([api.listerCoherence(null), api.listerFaits(), api.etatsCoherence()]);
-    const nav = `<div class="onglets-coh">${[["problemes", "🔎 Problèmes"], ["chronologie", "🕰️ Chronologie"], ["canon", "📜 Canon"]].map(([k, n]) => `<a class="btn petit${k === onglet ? " btn-or" : ""}" href="#/coherence?vue=${k}">${n}</a>`).join("")}</div>`;
+    const nav = `<div class="onglets-coh">${[["problemes", "🔎 Problèmes"], ["carte", "🕸️ Carte"], ["scores", "🏆 Scores"], ["creer", "✍️ À créer"], ["chronologie", "🕰️ Chronologie"], ["canon", "📜 Canon"]].map(([k, n]) => `<a class="btn petit${k === onglet ? " btn-or" : ""}" href="#/coherence?vue=${k}">${n}</a>`).join("")}</div>`;
     const entete = `<div class="entete-page"><div><div class="fil"><a href="#/wiki">Wiki</a> › <a href="#/ia">Assistant IA</a> › Cohérence</div><h1><span class="ic-titre">🔎</span>Cohérence du monde</h1>
       <p class="discret">Chaque fiche est relue à son enregistrement : ses faits rejoignent le canon, puis elle est comparée au reste du monde. Les fiches « 📜 canon validé » font foi.</p></div></div>${nav}`;
     if (liste === null) return entete + `<p class="note">Pas encore installé : l'admin doit lancer <code>coherence.sql</code> (le workflow GitHub le fait seul).</p>`;
@@ -1943,6 +2093,28 @@
         return `<li>${an}<span>${esc(mots[x.relation] ?? x.relation)} <b>${esc(x.sujet)}</b>${x.relation === "evenement" || !mots[x.relation] ? ` — ${esc(x.valeur)}` : ""} <a class="discret petit-texte" href="#/f/${encodeURIComponent(x.fiche_id)}">(${esc(f ? f.titre : "?")})</a></span></li>`; }).join("") || `<p class="discret">Aucune date dans le canon pour l'instant.</p>`}</ol>
         <p class="discret petit-texte">Deux lignes de la même année qui se contredisent ? La vérification de cohérence les signale aussi.</p></section>`;
     }
+    if (onglet === "carte") return entete + `<section class="panneau"><div id="carte-zone"><p class="discret">Construction de la carte…</p></div></section>`;
+    if (onglet === "scores") {
+      const auteurs = await auteursMap(), verif = new Set(etats.map((e) => e.fiche_id)), nbFaits = new Map();
+      for (const x of faits) nbFaits.set(x.fiche_id, (nbFaits.get(x.fiche_id) || 0) + 1);
+      const l = fiches.map((f) => ({ f, s: scoreFiche(f, liste, nbFaits.get(f.id) || 0, verif.has(f.id)) })).filter((x) => x.s);
+      const parAuteur = new Map(); for (const x of l) { const k = x.f.auteur_id || "?"; (parAuteur.get(k) || parAuteur.set(k, []).get(k)).push(x.s.score); }
+      const moy = (a) => Math.round(a.reduce((s, v) => s + v, 0) / a.length);
+      const total = l.length ? moy(l.map((x) => x.s.score)) : null;
+      return entete + `<section class="panneau">
+        <div class="score-global ${couleurScore(total)}"><span>${total ?? "—"}</span><small>/100 · cohérence du monde (${l.length} fiche${l.length > 1 ? "s" : ""} vérifiée${l.length > 1 ? "s" : ""})</small></div>
+        <h3>Par auteur</h3><ul class="scores-liste">${[...parAuteur.entries()].map(([id, v]) => ({ id, m: moy(v), n: v.length })).sort((a, b) => b.m - a.m).map((x) => `<li><span class="pastille-score ${couleurScore(x.m)}">${x.m}</span> ${esc((auteurs.get(x.id) || {}).pseudo || "Inconnu")} <span class="discret petit-texte">· ${x.n} fiche${x.n > 1 ? "s" : ""}</span></li>`).join("")}</ul>
+        <h3>Par fiche <span class="discret petit-texte">(les plus fragiles d'abord)</span></h3>
+        <ul class="scores-liste">${l.sort((a, b) => a.s.score - b.s.score).map((x) => `<li><span class="pastille-score ${couleurScore(x.s.score)}">${x.s.score}</span> <a href="#/f/${encodeURIComponent(x.f.id)}">${esc(x.f.titre)}</a>${x.s.manque.length ? `<div class="discret petit-texte">Pour 100 : ${esc(x.s.manque.join(" · "))}</div>` : ""}</li>`).join("")}</ul></section>`;
+    }
+    if (onglet === "creer") {
+      const noms = new Map();
+      for (const p of liste.filter(dansMonde)) for (const n of fichesACreer(p)) { if (indexTitres.has(normal(n))) continue; const k = normal(n); if (!noms.has(k)) noms.set(k, { nom: n, sources: new Set() }); noms.get(k).sources.add(p.fiche_id); }
+      const l = [...noms.values()].sort((a, b) => b.sources.size - a.sources.size);
+      return entete + `<section class="panneau"><p class="discret">Ces fiches sont citées (liens <code>[[…]]</code>) mais n'existent pas encore. L'IA peut écrire un brouillon à partir de tout ce que le wiki en dit : tu le relis avant de publier.</p>
+        ${l.map((x) => `<div class="coh coh-suggestion"><div class="coh-titre">✍️ <b>${esc(x.nom)}</b> <small class="discret">citée dans ${[...x.sources].map((id) => `<a href="#/f/${encodeURIComponent(id)}">${esc((indexParId.get(id) || {}).titre || "?")}</a>`).join(", ")}</small></div>
+          ${estMembre() ? `<div class="rangee"><button class="btn petit btn-or" data-brouillon="${esc(x.nom)}" data-source="${esc([...x.sources][0])}">✍️ Brouillon avec l'IA</button></div>` : ""}</div>`).join("") || `<p class="discret">✅ Aucune fiche manquante repérée.</p>`}</section>`;
+    }
     if (onglet === "canon") {
       const q = (params.get("q") || "").trim().toLowerCase();
       const l = faits.filter(dansMonde).filter((x) => !q || `${x.sujet} ${x.relation} ${x.valeur}`.toLowerCase().includes(q)).sort((a, b) => a.sujet.localeCompare(b.sujet));
@@ -1951,11 +2123,12 @@
         <ul class="canon-liste">${l.slice(0, 800).map((x) => `<li><b>${esc(x.sujet)}</b> <span class="discret">${esc(x.relation.replace(/_/g, " "))}</span> ${esc(x.valeur)} <a class="discret petit-texte" href="#/f/${encodeURIComponent(x.fiche_id)}" title="${esc(x.extrait || "")}">(${esc((indexParId.get(x.fiche_id) || {}).titre || "?")})</a></li>`).join("")}</ul></section>`;
     }
     const filtre = params.get("g") || "graves";
-    const l = liste.filter(dansMonde).filter((p) => filtre === "tout" || (filtre === "idees" ? p.gravite === "suggestion" : p.gravite !== "suggestion"));
+    const miennes = new Set(moi() && moi().user ? fiches.filter((f) => f.auteur_id === moi().user.id).map((f) => f.id) : []);
+    const l = liste.filter(dansMonde).filter((p) => filtre === "tout" || (filtre === "idees" ? p.gravite === "suggestion" : filtre === "miennes" ? miennes.has(p.fiche_id) && p.gravite !== "suggestion" : p.gravite !== "suggestion"));
     const parFiche = new Map(); for (const p of l) (parFiche.get(p.fiche_id) || parFiche.set(p.fiche_id, []).get(p.fiche_id)).push(p);
     const verifiees = etats.filter(dansMonde).length;
     return entete + `<section class="panneau">
-      <div class="rangee">${[["graves", "Problèmes"], ["idees", "Idées"], ["tout", "Tout"]].map(([k, n]) => `<a class="btn petit${k === filtre ? " btn-or" : ""}" href="#/coherence?vue=problemes&g=${k}">${n}</a>`).join("")}
+      <div class="rangee">${[["graves", "Problèmes"], ...(miennes.size ? [["miennes", "⚠️ Mes fiches"]] : []), ["idees", "Idées"], ["tout", "Tout"]].map(([k, n]) => `<a class="btn petit${k === filtre ? " btn-or" : ""}" href="#/coherence?vue=problemes&g=${k}">${n}</a>`).join("")}
         ${estMembre() ? `<button class="btn petit" id="coh-tout">🔎 Vérifier tout le wiki</button>` : ""}</div>
       <p class="discret petit-texte">${verifiees}/${fiches.length} fiches vérifiées · ${l.length} point${l.length > 1 ? "s" : ""} ouvert${l.length > 1 ? "s" : ""}.</p>
       <div id="coh-progres"></div>
@@ -1963,6 +2136,11 @@
     </section>`;
   };
   pages.coherence.apres = async (_, params) => {
+    brancherBrouillons(app);
+    if ((params.get("vue") || "") === "carte") {
+      const [fiches, faits] = await Promise.all([api.listerFiches(), api.listerFaits()]);
+      const z = $("#carte-zone"); if (z) dessinerCarte(z, grapheDesLiens(fiches, faits));
+    }
     const fc = $("#form-canon"); if (fc) fc.onsubmit = (e) => { e.preventDefault(); location.hash = "#/coherence?vue=canon&q=" + encodeURIComponent(fc.q.value.trim()); };
     const liste = (await api.listerCoherence(null)) || [];
     brancherBoutonsCoherence(app, liste, () => router());
@@ -5968,6 +6146,7 @@
     try {
       app.innerHTML = await page(arg, params);
       if (page.apres) page.apres(arg, params);
+      majAlertesNav();
     } catch (e) {
       console.error(e);
       app.innerHTML = vide("Oups, une erreur est survenue : " + esc(e.message), `<button class="btn" onclick="location.reload()">Recharger</button>`);

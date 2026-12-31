@@ -1063,3 +1063,33 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--o
 .chrono-an { font-family: var(--ui); color: var(--or); font-weight: 600; text-align: right; }
 .canon-liste { list-style: none; padding: 0; columns: 2 320px; column-gap: 24px; }
 .canon-liste li { break-inside: avoid; padding: 3px 0; border-bottom: 1px solid var(--bord-doux); font-size: 0.92rem; }
+
+/* ===== Gardien : alertes, score, carte ===== */
+.nav-alerte { margin-left: auto; min-width: 20px; padding: 0 6px; border-radius: 999px; background: #e0524a; color: #fff; font: 600 0.72rem/20px var(--ui); text-align: center; }
+#ouvrir-plus.a-alerte { position: relative; }
+#ouvrir-plus.a-alerte::after { content: ""; position: absolute; top: 6px; right: calc(50% - 16px); width: 9px; height: 9px; border-radius: 50%; background: #e0524a; box-shadow: 0 0 0 2px var(--nuit, #0b0a0f); }
+.bandeau-alerte { display: block; margin: 0 0 14px; padding: 10px 14px; border-radius: 12px; border: 1px solid rgba(224, 82, 74, 0.5); background: rgba(224, 82, 74, 0.1); color: inherit; text-decoration: none; font-family: var(--ui); font-size: 0.92rem; }
+.score-fiche { display: flex; gap: 12px; align-items: center; margin: 0 0 10px; }
+.pastille-score { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; height: 28px; padding: 0 8px; border-radius: 999px; font: 700 0.9rem var(--ui); border: 1px solid var(--bord); }
+.score-bon { color: #6fd39a; border-color: rgba(111, 211, 154, 0.5); background: rgba(111, 211, 154, 0.08); }
+.score-moyen { color: #e8b43a; border-color: rgba(232, 180, 58, 0.5); background: rgba(232, 180, 58, 0.08); }
+.score-faible { color: #ef7a72; border-color: rgba(224, 82, 74, 0.5); background: rgba(224, 82, 74, 0.08); }
+.score-global { display: flex; align-items: baseline; gap: 10px; margin: 4px 0 14px; border: 0 !important; background: none !important; }
+.score-global span { font: 700 2.6rem var(--titre, serif); }
+.scores-liste { list-style: none; padding: 0; margin: 0 0 18px; }
+.scores-liste li { padding: 6px 0; border-bottom: 1px solid var(--bord-doux); }
+.carte-outils { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 8px; }
+.carte-outils input { flex: 1 1 200px; }
+.carte-cadre { border: 1px solid var(--bord); border-radius: var(--rayon); background: radial-gradient(ellipse at center, rgba(201, 168, 98, 0.05), transparent 70%); overflow: hidden; touch-action: none; }
+#carte-svg { width: 100%; height: min(70vh, 620px); display: block; cursor: grab; }
+#carte-svg line { stroke: rgba(255, 255, 255, 0.14); stroke-width: 1.2; }
+#carte-svg line.on { stroke: var(--or); stroke-width: 2.4; }
+#carte-svg .noeud { cursor: pointer; transition: opacity 0.2s; }
+#carte-svg .noeud circle { stroke: rgba(0, 0, 0, 0.5); stroke-width: 1.5; }
+#carte-svg .noeud circle.canon { stroke: var(--or); stroke-width: 3; }
+#carte-svg .noeud text { fill: var(--texte, #eee); font: 11px var(--ui); text-anchor: middle; paint-order: stroke; stroke: rgba(11, 10, 15, 0.85); stroke-width: 3px; }
+#carte-svg .noeud.estompe { opacity: 0.18; }
+#carte-svg .noeud.choisi text { font-weight: 700; fill: var(--or); }
+.carte-info { margin: 8px 0; line-height: 1.6; }
+.carte-legende { display: flex; flex-wrap: wrap; gap: 12px; font: 0.8rem var(--ui); color: var(--texte-doux); }
+.carte-legende i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }

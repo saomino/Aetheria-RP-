@@ -740,7 +740,7 @@ Deno.serve(async (req) => {
     const corps = await req.json().catch(() => ({}));
     const mode = corps.mode;
     if (mode === "discord") return await envoyerDiscord(profil, corps);
-    if (!["coherence", "fiche", "global", "question", "des", "scenario", "creer", "corriger", "roues", "rpg", "apparence"].includes(mode)) throw new ErreurIA("Mode inconnu.");
+    if (!["brouillon", "coherence", "fiche", "global", "question", "des", "scenario", "creer", "corriger", "roues", "rpg", "apparence"].includes(mode)) throw new ErreurIA("Mode inconnu.");
 
     // Monde demandé (Aetheria, Veltarion…) : l'IA ne voit que les fiches de ce monde, plus les personnages (partagés)
     const monde = /^[a-z0-9-]{2,40}$/.test(String(corps.monde || "")) ? String(corps.monde) : "aetheria";
@@ -834,6 +834,19 @@ Deno.serve(async (req) => {
       if (!String(choix.race || "").trim()) throw new ErreurIA("Choisis au moins une race.");
       const nomsPris = fiches.filter((x) => x.categorie === "personnages").map((x) => x.titre).slice(0, 400).join(", ");
       messages = [{ role: "user", content: `${contexteWiki(fiches, moments)}\n\n# CONSIGNE\n${CONSIGNE_CREER(choix, nomsPris)}` }];
+    } else if (mode === "brouillon") {
+      // une fiche citée ([[…]]) mais pas encore écrite : brouillon à partir de tout ce que le wiki en dit
+      const titre = String(corps.titre || "").replace(/[\[\]]/g, "").trim().slice(0, 120);
+      if (!titre) throw new ErreurIA("Quel titre pour la fiche ?");
+      if (fiches.some((f) => normal(f.titre) === normal(titre))) throw new ErreurIA(`La fiche « ${titre} » existe déjà.`);
+      const nt = normal(titre), mot = nt.split(" ")[0];
+      const citees = fiches.filter((f) => { const t = normal(`${f.resume || ""} ${f.contenu || ""} ${(f.infos || []).map((i) => i && i.valeur).join(" ")}`); return t.includes(nt) || (mot.length > 3 && t.includes(mot)); }).slice(0, 12);
+      const source = fiches.find((f) => f.id === corps.source_id);
+      messages = [{ role: "user", content: `${contexteWiki(fiches, moments)}\n\n# FICHES QUI PARLENT DE « ${titre} »\n${citees.map((f) => ficheTexte(f, true, 12000)).join("\n\n") || "(aucune autre)"}\n\n# CONSIGNE\nÉcris le BROUILLON de la fiche « ${titre} »${source ? ` (citée dans « ${source.titre} »)` : ""}, qui n'existe pas encore dans le wiki de ${nomMonde}.
+- Pars UNIQUEMENT de ce que les fiches disent de « ${titre} » : ne contredis rien, garde chaque détail déjà établi (noms, dates, liens, lieux). Complète le reste avec prudence, dans le ton du monde, sans créer de grands événements nouveaux.
+- Choisis la catégorie parmi : ${Object.entries(NOMS_CAT).map(([k, v]) => `${k} (${v})`).join(", ")}.
+- Utilise des liens [[Titre]] vers les fiches existantes concernées.
+Réponds UNIQUEMENT en JSON : {"categorie":"…","titre":"${titre}","resume":"une phrase","infos":{"Champ":"valeur"},"contenu":"texte en markdown avec ## titres de sections"}` }];
     } else if (mode === "scenario") {
       const mission = String(corps.mission || "").trim().slice(0, 300);
       const rang = String(corps.difficulte || "").trim().slice(0, 20);
@@ -918,6 +931,18 @@ Deno.serve(async (req) => {
       for (const [k, v2] of Object.entries(fiche.infos || {})) if (v2 !== null && v2 !== undefined && String(v2).trim()) infos[String(k).slice(0, 40)] = String(v2).slice(0, 150);
       return reponse({
         fiche: { titre: String(fiche.titre).slice(0, 120), resume: String(fiche.resume || "").slice(0, 400), infos, contenu: String(fiche.contenu || "").replace(/\\n/g, "\n").slice(0, 30000) },
+        restant, modele: rep.modele,
+      });
+    }
+
+    if (mode === "brouillon") {
+      const o = extraireJSON(texte);
+      const fiche = Array.isArray(o) ? o[0] : o;
+      if (!fiche || !fiche.contenu) throw new ErreurIA("L'IA n'a pas renvoyé de brouillon lisible. Réessaie.", 502);
+      const infos = {};
+      for (const [k, v2] of Object.entries(fiche.infos || {})) if (v2 !== null && v2 !== undefined && String(v2).trim()) infos[String(k).slice(0, 40)] = String(v2).slice(0, 150);
+      return reponse({
+        fiche: { categorie: NOMS_CAT[fiche.categorie] ? fiche.categorie : "personnages", titre: String(corps.titre || fiche.titre).replace(/[\[\]]/g, "").trim().slice(0, 120), resume: String(fiche.resume || "").slice(0, 400), infos, contenu: String(fiche.contenu || "").replace(/\\n/g, "\n").slice(0, 30000) },
         restant, modele: rep.modele,
       });
     }
