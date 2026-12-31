@@ -559,7 +559,7 @@ async function envoyerDiscord(profil, corps) {
    ===================================================================== */
 const RELATIONS = [
   // êtres vivants
-  "naissance", "mort", "age", "sexe", "race", "origine", "vit_a", "metier", "apparence", "taille", "statut", "objectif", "trait_caractere", "membre_de", "dirige", "parent_de", "enfant_de", "frere_soeur_de", "epoux_de", "amant_de", "allie_de", "ennemi_de", "maitre_de", "eleve_de", "pouvoir", "arme", "rang", "titre",
+  "naissance", "lieu_naissance", "mort", "age", "sexe", "race", "origine", "vit_a", "metier", "apparence", "taille", "statut", "objectif", "trait_caractere", "membre_de", "dirige", "parent_de", "enfant_de", "frere_soeur_de", "epoux_de", "amant_de", "allie_de", "ennemi_de", "maitre_de", "eleve_de", "pouvoir", "arme", "rang", "titre",
   // lieux, royaumes, régions
   "situe_dans", "capitale", "gouverne_par", "monnaie", "frontiere_avec", "langue", "climat", "population", "ressource",
   // factions, peuples, créatures
@@ -593,6 +593,7 @@ Réponds UNIQUEMENT en JSON, sans texte autour :
  "ameliorations": [ {"titre":"idée en une ligne","detail":"comment l'intégrer, cohérent avec le monde","fiches":["fiches liées éventuelles"]} ]
 }
 Règles :
+- Sens des liens : « A parent_de B » veut dire que A est le père ou la mère de B ; « A enfant_de B » que A est l'enfant de B. Les faits sur un proche (âge, métier…) ont ce proche pour sujet, pas la fiche.
 - "faits" : TOUS les faits importants et sûrs de la fiche à vérifier (souvent 20 à 60 pour une fiche détaillée, jamais seulement 5) : chaque ligne d'identité, chaque membre de la famille, chaque arme et équipement important, chaque lieu, chaque date, chaque limite de pouvoir. Le sujet est souvent la fiche elle-même. N'invente rien. Selon le genre de fiche :
   · personnage, divinité : dates, race, origine, lieu de vie, liens (famille, maître, alliés, ennemis, faction), pouvoirs, armes, rang, titre, domaine ;
   · lieu, royaume, ville, région : situe_dans, capitale, gouverne_par, monnaie, frontiere_avec, langue, climat, population, ressource, fondation, destruction ;
@@ -724,28 +725,64 @@ async function verifierCoherence(profil, corps, fiches, monde, nomMonde) {
     fiche_id: cible.id, monde: cible.monde || monde, sujet: String(x.sujet).slice(0, 120), relation: RELATIONS.includes(String(x.relation)) ? String(x.relation) : "autre",
     valeur: String(x.valeur).slice(0, 200), annee: ["naissance", "mort", "evenement", "fondation", "destruction"].includes(String(x.relation)) ? anneeDe(x.valeur) : null, extrait: String(x.extrait || "").slice(0, 400) || null,
   }));
-  // faits sûrs lus sans IA : l'encadré d'infos et les lignes « Clé : valeur » du texte (identité, arme, rang…)
-  const CLES = [[/esp[eè]ce|race|peuple/, "race"], [/^(royaume|nationalite|origine|pays|patrie|lieu de naissance)$/, "origine"], [/arme/, "arme"], [/armure|protection/, "possede"], [/rang|grade|niveau/, "rang"], [/profession|m[ée]tier|fonction|occupation/, "metier"], [/[ée]l[ée]ment|affinit/, "element"], [/magie|pouvoir|aptitude|don\b/, "pouvoir"], [/[aâ]ge/, "age"], [/sexe|genre/, "sexe"], [/taille|hauteur/, "taille"], [/situation|statut/, "statut"], [/naissance|n[ée] le|n[ée] en/, "naissance"], [/capitale/, "capitale"], [/monnaie/, "monnaie"], [/souverain|roi|reine|dirigeant|chef|empereur/, "gouverne_par"], [/langue/, "langue"], [/population/, "population"], [/habitat/, "habitat"], [/titre/, "titre"], [/p[eè]re|m[eè]re|fr[eè]re|s[oœ]ur|fils|fille|[ée]poux|[ée]pouse|parent/, "parent_de"]];
+  // faits sûrs lus sans IA : l'encadré d'infos et les lignes « Clé : valeur » du texte (identité, arme, rang…).
+  // On suit le SUJET de chaque partie : sous « Famille » ou « Néfer — Père », les lignes parlent de Néfer, pas de la fiche.
+  const nf = (t) => normal(String(t || "").replace(/œ/g, "oe").replace(/Œ/g, "Oe"));
+  const nettoyerV = (t) => String(t || "").replace(/\[\/?[a-z]+(=[^\]]*)?\]/gi, "").replace(/\[\[|\]\]|\*\*|__/g, "").replace(/\s+/g, " ").trim().replace(/[.;,]+$/, "");
+  const VIDE = /^(aucun|aucune|inconnu|inconnue|neant|non|non connu|non defini|a definir|n a|nc|\?|-|—)( .*)?$/;
+  const CLES = [[/esp[eè]ce|^race$|^peuple$/, "race"], [/^(royaume|nationalite|origine|pays|patrie|royaume d origine)$/, "origine"], [/lieu de naissance|^naissance$|^ne a$|^nee a$/, "lieu_naissance"], [/arme/, "arme"], [/armure|protection/, "possede"], [/^rang$|^grade$/, "rang"], [/profession|m[ée]tier|fonction|occupation/, "metier"], [/[ée]l[ée]ment|affinit/, "element"], [/^magie$|^pouvoir|aptitude/, "pouvoir"], [/^[aâ]ge$/, "age"], [/^sexe$|^genre$/, "sexe"], [/^taille$/, "taille"], [/situation|^statut$/, "statut"], [/date de naissance|^ne en$|^nee en$/, "naissance"], [/^capitale$/, "capitale"], [/^monnaie/, "monnaie"], [/souverain|^roi$|^reine$|dirigeant|^chef$|empereur|imperatrice/, "gouverne_par"], [/langue/, "langue"], [/^population/, "population"], [/^habitat/, "habitat"], [/^titre/, "titre"]];
+  const FAMILLE = /^(pere|mere|frere|soeur|fils|fille|epoux|epouse|mari|femme|oncle|tante|grand pere|grand mere|cousin|cousine|demi frere|demi soeur|parent|parents)$/;
   const lus = [];
-  const lireLigne = (cle, valeur, extrait) => {
-    const c = normal(cle), v = String(valeur || "").replace(/\[\[|\]\]|\*\*/g, "").trim();
-    if (!c || !v || v.length > 180 || c.length > 40) return;
-    const r = (CLES.find(([re]) => re.test(c)) || [])[1]; if (!r) return;
-    // « Père : Shen Wenbo » → Shen Wenbo parent_de la fiche
-    if (r === "parent_de") { const nomP = v.split(/\s+[-—–(]|,/)[0].trim(); if (/p[eè]re|m[eè]re|parent/.test(c)) lus.push({ sujet: nomP, relation: "parent_de", valeur: cible.titre, extrait }); else if (/fr[eè]re|s[oœ]ur/.test(c)) lus.push({ sujet: cible.titre, relation: "frere_soeur_de", valeur: nomP, extrait }); else if (/fils|fille/.test(c)) lus.push({ sujet: cible.titre, relation: "parent_de", valeur: nomP, extrait }); else lus.push({ sujet: cible.titre, relation: "epoux_de", valeur: nomP, extrait }); return; }
-    lus.push({ sujet: cible.titre, relation: r, valeur: v, extrait });
+  const ajouterLu = (sujet, relation, valeur, extrait) => {
+    const v = nettoyerV(valeur); if (!sujet || !v || v.length > 180 || VIDE.test(normal(v))) return;
+    lus.push({ sujet: nettoyerV(sujet), relation, valeur: v, extrait });
   };
-  for (const i of (cible.infos || [])) if (i && i.cle) lireLigne(i.cle, i.valeur, `${i.cle} : ${i.valeur}`);
-  for (const ligne of String(cible.contenu || "").split(/\n/)) {
-    // « Shen Wenbo - Père. Forgeron… » (le nom d'abord, puis le lien)
-    const fam = ligne.replace(/\[\[|\]\]|\*\*|^[\s*\-•#]+/g, "").match(/^([A-ZÀ-Ý][^-—–:.]{2,40}?)\s+[-—–]\s+(P[eè]re|M[eè]re|Fr[eè]re|S[oœ]ur|Fils|Fille|[ÉE]poux|[ÉE]pouse|Mari|Femme|Oncle|Tante|Grand-p[eè]re|Grand-m[eè]re)\b/);
-    if (fam) { lireLigne(fam[2], fam[1], ligne.trim().slice(0, 300)); continue; }
-    for (const seg of ligne.split("|")) { const m = seg.replace(/\[\/?or\]|^[\s*\-•#]+/g, "").trim().match(/^([^:]{2,40})\s*:\s*(.{1,180})$/); if (m) lireLigne(m[1], m[2], ligne.trim().slice(0, 300)); }
+  const lienFamille = (role, nom, extrait) => {
+    const r = nf(role);
+    if (/^(pere|mere|parent|grand)/.test(r)) ajouterLu(nom, "parent_de", cible.titre, extrait);
+    else if (/frere|soeur|cousin/.test(r)) ajouterLu(cible.titre, "frere_soeur_de", nom, extrait);
+    else if (/fils|fille/.test(r)) ajouterLu(cible.titre, "parent_de", nom, extrait);
+    else if (/epou|mari|femme/.test(r)) ajouterLu(cible.titre, "epoux_de", nom, extrait);
+  };
+  const lireLigne = (sujet, cle, valeur, extrait) => {
+    const c = nf(nettoyerV(cle)); if (!c || c.length > 40) return;
+    if (FAMILLE.test(c)) { lienFamille(c, String(valeur).split(/\s+[-—–(]|,/)[0], extrait); return; }
+    if (!sujet) return;
+    const r = (CLES.find(([re]) => re.test(c)) || [])[1]; if (!r) return;
+    ajouterLu(sujet, r, valeur, extrait);
+  };
+  for (const i of (cible.infos || [])) if (i && i.cle) lireLigne(cible.titre, i.cle, i.valeur, `${i.cle} : ${i.valeur}`);
+  const SECTIONS_FICHE = /identit|apparence|physique|personnalit|caract|histoire|pass[ée]|pouvoir|magie|capacit|comp[ée]tence|[ée]quipement|inventaire|objectif|statistique|information|g[ée]n[ée]ral|profil|fiche/;
+  const SECTIONS_AUTRES = /famille|proche|entourage|relation|lien|alli[ée]|ennemi|rival|ami|membre|personnage/;
+  let sujet = cible.titre;
+  for (const brute of String(cible.contenu || "").split(/\n/)) {
+    const ligne = nettoyerV(brute.replace(/^[\s*\-•>]+/, ""));
+    if (!ligne) continue;
+    // titre de partie : « ## Famille », « V. Famille », « IDENTITÉ », « Néfer »
+    const titre = /^#{1,6}\s/.test(brute.trim()) || /^[IVXLC]+\.\s/.test(ligne) || (ligne.length < 60 && ligne === ligne.toUpperCase() && /[A-Z]/.test(ligne));
+    if (titre) {
+      const t = nf(ligne.replace(/^#+\s*|^[IVXLC]+\.\s*/i, ""));
+      if (SECTIONS_AUTRES.test(t)) sujet = null;                     // la famille, les relations : chaque personne est nommée ensuite
+      else if (SECTIONS_FICHE.test(t) || t.includes(normal(cible.titre).split(" ")[0])) sujet = cible.titre;
+      else if (/^[a-z' -]{2,40}$/.test(t) && t.split(" ").length <= 4 && sujet === null) sujet = ligne.replace(/^#+\s*/, "");
+      continue;
+    }
+    // « Néfer — Père », « Shen Wenbo - Père. Forgeron… » : les lignes suivantes parlent de cette personne
+    const fam = ligne.match(/^([A-ZÀ-Ý][^-—–:.]{1,40}?)\s+[-—–]\s+([A-Za-zÀ-ÿ-]+(?:\s[a-zà-ÿ-]+)?)\b/);
+    if (fam && FAMILLE.test(nf(fam[2]))) { lienFamille(fam[2], fam[1], brute.trim().slice(0, 300)); sujet = fam[1].trim(); continue; }
+    for (const seg of ligne.split("|")) { const m = seg.trim().match(/^([^:]{2,40})\s*:\s*(.{1,180})$/); if (m) lireLigne(sujet, m[1], m[2], brute.trim().slice(0, 300)); }
   }
   for (const x of lus) {
-    if (faits.some((y) => y.relation === x.relation && normal(y.valeur) === normal(x.valeur) && normal(y.sujet) === normal(x.sujet))) continue;
+    const nv = normal(x.valeur), num = (nv.match(/\d+/) || [])[0];
+    if (faits.some((y) => y.relation === x.relation && normal(y.sujet) === normal(x.sujet) && (normal(y.valeur) === nv || (x.relation === "age" && num && normal(y.valeur).includes(num)) || normal(y.valeur).includes(nv) || nv.includes(normal(y.valeur))))) continue;
     faits.push({ fiche_id: cible.id, monde: cible.monde || monde, sujet: String(x.sujet).slice(0, 120), relation: x.relation, valeur: String(x.valeur).slice(0, 200), annee: x.relation === "naissance" ? anneeDe(x.valeur) : null, extrait: String(x.extrait || "").slice(0, 400) || null });
   }
+  // un lien familial lu dans le texte (« Néfer — Père ») corrige un lien inversé par l'IA (« Bayek parent de Néfer »)
+  for (const x of lus.filter((y) => y.relation === "parent_de")) {
+    for (let k = faits.length - 1; k >= 0; k--) { const y = faits[k]; if (y.relation === "parent_de" && normal(y.sujet) === normal(x.valeur) && normal(y.valeur) === normal(x.sujet)) faits.splice(k, 1); }
+  }
+  // les faits de l'IA aussi : sans balises de couleur, sans « inconnu »
+  for (let k = faits.length - 1; k >= 0; k--) { faits[k].valeur = nettoyerV(faits[k].valeur); faits[k].sujet = nettoyerV(faits[k].sujet); if (!faits[k].valeur || VIDE.test(normal(faits[k].valeur))) faits.splice(k, 1); }
   // faits enregistrés (remplacent les anciens de cette fiche)
   await db(`canon_faits?fiche_id=eq.${cible.id}`, { method: "DELETE" });
   if (faits.length) await db("canon_faits", { method: "POST", body: JSON.stringify(faits) });
