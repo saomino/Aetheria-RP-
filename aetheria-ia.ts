@@ -781,6 +781,25 @@ async function verifierCoherence(profil, corps, fiches, monde, nomMonde) {
   for (const x of lus.filter((y) => y.relation === "parent_de")) {
     for (let k = faits.length - 1; k >= 0; k--) { const y = faits[k]; if (y.relation === "parent_de" && normal(y.sujet) === normal(x.valeur) && normal(y.valeur) === normal(x.sujet)) faits.splice(k, 1); }
   }
+  // un seul nom pour la fiche : « Shen », « Shen Zhiyuan », « Zhiyuan » = la même personne (le titre de la fiche)
+  const nTitre = normal(cible.titre);
+  // proches nommés dans le texte (« Shen Wenbo — Père ») : jamais confondus avec la fiche, même s'ils portent le même nom de famille
+  const proches = new Set(lus.filter((x) => ["parent_de", "frere_soeur_de", "epoux_de"].includes(x.relation)).flatMap((x) => [x.sujet, x.valeur]).map(normal).filter((n) => n !== nTitre));
+  // le nom complet que l'IA donne à la personne de la fiche : celui qui porte son identité (race, sexe, rang, arme…)
+  const IDENTITE = new Set(["race", "sexe", "origine", "rang", "metier", "element", "pouvoir", "arme", "taille", "age"]);
+  const alias = new Set([nTitre]);
+  for (const f of faits) {
+    const x = normal(f.sujet);
+    if (!x || proches.has(x) || fiches.some((g) => g.id !== cible.id && normal(g.titre) === x)) continue;
+    if (IDENTITE.has(f.relation) && (x.includes(nTitre) || nTitre.includes(x) || x.split(" ").some((m) => m.length >= 3 && nTitre.split(" ").includes(m)))) alias.add(x);
+  }
+  const memeQueFiche = (n) => { const x = normal(n); return !!x && !proches.has(x) && (alias.has(x) || (x.length >= 3 && nTitre.includes(x))); };
+  for (const f of faits) { if (memeQueFiche(f.sujet)) f.sujet = cible.titre; if (["parent_de", "enfant_de", "frere_soeur_de", "epoux_de", "amant_de"].includes(f.relation) && memeQueFiche(f.valeur)) f.valeur = cible.titre; }
+  // doublons après regroupement (« 18 » et « 18 ans », même valeur deux fois)
+  for (let k = faits.length - 1; k >= 0; k--) {
+    const x = faits[k], nv = normal(nettoyerV(x.valeur)), num = (nv.match(/\d+/) || [])[0];
+    if (faits.some((y, i) => i < k && y.relation === x.relation && normal(y.sujet) === normal(x.sujet) && (normal(nettoyerV(y.valeur)) === nv || (x.relation === "age" && num && normal(y.valeur).includes(num))))) faits.splice(k, 1);
+  }
   // les faits de l'IA aussi : sans balises de couleur, sans « inconnu »
   for (let k = faits.length - 1; k >= 0; k--) { faits[k].valeur = nettoyerV(faits[k].valeur); faits[k].sujet = nettoyerV(faits[k].sujet); if (!faits[k].valeur || VIDE.test(normal(faits[k].valeur))) faits.splice(k, 1); }
   // faits enregistrés (remplacent les anciens de cette fiche)
