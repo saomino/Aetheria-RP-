@@ -1087,7 +1087,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--o
 #carte-svg .noeud { cursor: pointer; transition: opacity 0.2s; }
 #carte-svg .noeud circle { stroke: rgba(0, 0, 0, 0.5); stroke-width: 1.5; }
 #carte-svg .noeud circle.canon { stroke: var(--or); stroke-width: 3; }
-#carte-svg .noeud text { fill: var(--texte, #eee); font: 11px var(--ui); text-anchor: middle; paint-order: stroke; stroke: rgba(11, 10, 15, 0.85); stroke-width: 3px; }
+#carte-svg .noeud text { fill: var(--texte, #eee); font-family: var(--ui); text-anchor: middle; paint-order: stroke; stroke: rgba(11, 10, 15, 0.85); stroke-width: 3px; }
 #carte-svg .noeud.estompe { opacity: 0.18; }
 #carte-svg .noeud.choisi text { font-weight: 700; fill: var(--or); }
 .carte-info { margin: 8px 0; line-height: 1.6; }

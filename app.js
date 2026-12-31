@@ -1997,9 +1997,21 @@
   // carte des liens : nœuds = fiches, liens = faits du canon (frère de, membre de, vit à…) et [[liens]]
   const COULEURS_CAT = { personnages: "#e3b866", monde: "#7fc8f8", peuples: "#9c8cf0", histoire: "#d4a373", chroniques: "#a3b18a", bestiaire: "#e07a5f", magie: "#c77dff", factions: "#5fd3a8", divinites: "#f5d08a", objets: "#c9706b", regles: "#8a8f9c" };
   const MOTS_RELATION = { parent_de: "parent de", enfant_de: "enfant de", frere_soeur_de: "frère/sœur", epoux_de: "époux", amant_de: "amour", allie_de: "allié", ennemi_de: "ennemi", maitre_de: "maître de", eleve_de: "élève de", membre_de: "membre de", dirige: "dirige", vit_a: "vit à", situe_dans: "situé dans", origine: "vient de", race: "race", cree_par: "créé par", possede: "possède", possede_par: "appartient à", capitale: "capitale", gouverne_par: "gouverné par", frontiere_avec: "frontière", siege: "siège", chef: "chef", habitat: "vit dans", lieu_actuel: "se trouve à", participe_a: "a pris part à", culte: "culte", monnaie: "monnaie" };
-  function grapheDesLiens(fiches, faits) {
+  function grapheDesLiens(fiches, faits, contenus = []) {
     const parTitre = new Map(fiches.map((f) => [normal(f.titre), f]));
-    const trouve = (t) => { const n = normal(t); if (!n) return null; return parTitre.get(n) || (n.length > 4 ? [...parTitre.entries()].find(([k]) => k.split(" ")[0] === n.split(" ")[0] && n.split(" ")[0].length > 3)?.[1] : null); };
+    const mots = (x) => ` ${x} `;
+    const trouve = (t) => {
+      const n = normal(t); if (!n || n.length < 3) return null;
+      if (parTitre.has(n)) return parTitre.get(n);
+      // un titre contenu dans la valeur (« la cité de Néhar » → Néhar), ou la valeur contenue dans un titre (« Lakonos » → Empire de Lakonos)
+      let best = null, score = 0;
+      for (const [k, f] of parTitre) {
+        if (k.length < 4) continue;
+        const s1 = mots(n).includes(mots(k)) ? k.length : 0, s2 = n.length >= 4 && mots(k).includes(mots(n)) ? n.length : 0, sc = Math.max(s1, s2);
+        if (sc > score) { score = sc; best = f; }
+      }
+      return best;
+    };
     const aretes = new Map();
     for (const x of faits) {
       const a = fiches.find((f) => f.id === x.fiche_id); if (!a) continue;
@@ -2011,6 +2023,25 @@
         aretes.get(k).rel.add(MOTS_RELATION[x.relation] || x.relation.replace(/_/g, " "));
       }
     }
+    // liens écrits dans les fiches : [[Titre]] dans le texte, et cases d'infos (« Royaume : Tianzhou »)
+    const relier = (p, q, rel) => {
+      if (!p || !q || p.id === q.id) return;
+      const k = [p.id, q.id].sort().join("|");
+      if (!aretes.has(k)) aretes.set(k, { a: p.id, b: q.id, rel: new Set() });
+      const e = aretes.get(k); if (rel && (e.rel.size < 3 || rel !== "cité")) e.rel.add(rel);
+    };
+    const parId = new Map(fiches.map((f) => [f.id, f]));
+    for (const f of fiches) {
+      for (const i of (f.infos || [])) {
+        if (!i || !i.valeur) continue;
+        for (const morceau of String(i.valeur).replace(/\[\[|\]\]/g, "").split(/[,;\/]| et /)) { const q = parTitre.get(normal(morceau)); if (q) relier(f, q, String(i.cle || "lien").toLowerCase()); }
+      }
+    }
+    for (const c of contenus) {
+      const f = parId.get(c.id); if (!f) continue;
+      for (const m of `${c.resume || ""}\n${c.contenu || ""}`.matchAll(/\[\[([^\]|]{2,80})(?:\|[^\]]*)?\]\]/g)) relier(f, parTitre.get(normal(m[1])) || trouve(m[1]), "cité");
+    }
+    for (const e of aretes.values()) if (e.rel.size > 1) e.rel.delete("cité");
     const ids = new Set([...aretes.values()].flatMap((e) => [e.a, e.b]));
     return { noeuds: fiches.filter((f) => ids.has(f.id)), aretes: [...aretes.values()].map((e) => ({ ...e, rel: [...e.rel].slice(0, 3).join(", ") })) };
   }
@@ -2028,11 +2059,11 @@
         const f = 2600 / d2; a.vx += dx * f; a.vy += dy * f; b.vx -= dx * f; b.vy -= dy * f;
       }
       for (const e of g.aretes) { const a = pos.get(e.a), b = pos.get(e.b), dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, f = (d - 110) * 0.012; a.vx += dx / d * f * d * 0.05; a.vy += dy / d * f * d * 0.05; b.vx -= dx / d * f * d * 0.05; b.vy -= dy / d * f * d * 0.05; }
-      for (const p of ps) { p.vx += (W / 2 - p.x) * 0.004; p.vy += (H / 2 - p.y) * 0.004; p.x += Math.max(-20, Math.min(20, p.vx)) * t; p.y += Math.max(-20, Math.min(20, p.vy)) * t; p.vx *= 0.5; p.vy *= 0.5; }
+      for (const p of ps) { p.vx += (W / 2 - p.x) * 0.03; p.vy += (H / 2 - p.y) * 0.03; p.x += Math.max(-20, Math.min(20, p.vx)) * t; p.y += Math.max(-20, Math.min(20, p.vy)) * t; p.vx *= 0.5; p.vy *= 0.5; }
     }
     const xs = [...pos.values()].map((p) => p.x), ys = [...pos.values()].map((p) => p.y);
-    const vb = [Math.min(...xs) - 60, Math.min(...ys) - 40, Math.max(...xs) - Math.min(...xs) + 120, Math.max(...ys) - Math.min(...ys) + 80];
-    zone.innerHTML = `<div class="carte-outils"><input type="search" id="carte-cherche" placeholder="Trouver une fiche…"><span class="discret petit-texte">${N} fiches · ${g.aretes.length} liens · touche un nom pour voir ses liens</span></div>
+    const vb = [Math.min(...xs) - 70, Math.min(...ys) - 40, Math.max(...xs) - Math.min(...xs) + 140, Math.max(...ys) - Math.min(...ys) + 90];
+    zone.innerHTML = `<div class="carte-outils"><input type="search" id="carte-cherche" placeholder="Trouver une fiche…"><button class="btn petit" id="carte-tout">⤢ Tout voir</button><span class="discret petit-texte">${N} fiches reliées · ${g.aretes.length} liens · touche un nom pour voir ses liens</span></div>
       <div class="carte-cadre"><svg id="carte-svg" viewBox="${vb.join(" ")}" preserveAspectRatio="xMidYMid meet">
       <g class="carte-aretes">${g.aretes.map((e, i) => { const a = pos.get(e.a), b = pos.get(e.b); return `<line data-i="${i}" data-a="${esc(e.a)}" data-b="${esc(e.b)}" x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}"><title>${esc(e.rel)}</title></line>`; }).join("")}</g>
       <g class="carte-noeuds">${g.noeuds.map((f) => { const p = pos.get(f.id), r = 5 + Math.min(10, (deg.get(f.id) || 1) * 1.4); return `<g class="noeud" data-id="${esc(f.id)}" transform="translate(${p.x.toFixed(1)},${p.y.toFixed(1)})"><circle r="${r.toFixed(1)}" fill="${COULEURS_CAT[f.categorie] || "#aaa"}"${f.canon_valide ? ' class="canon"' : ""}/><text y="${(r + 12).toFixed(1)}">${esc(f.titre.length > 22 ? f.titre.slice(0, 21) + "…" : f.titre)}</text></g>`; }).join("")}</g>
@@ -2041,10 +2072,21 @@
       <div class="carte-legende">${Object.entries(COULEURS_CAT).filter(([k]) => g.noeuds.some((f) => f.categorie === k)).map(([k, c]) => `<span><i style="background:${c}"></i>${esc((catParId(k) || { nom: k }).nom)}</span>`).join("")}</div>`;
     const svg = $("#carte-svg"), info = $("#carte-info");
     let vue = [...vb];
-    const appliquer = () => svg.setAttribute("viewBox", vue.map((v) => v.toFixed(1)).join(" "));
+    // noms et points gardent la même taille à l'écran, quel que soit le zoom
+    const rayons = new Map($$(".noeud circle", svg).map((c) => [c, Number(c.getAttribute("r"))]));
+    const tailles = () => {
+      const k = vue[2] / (svg.getBoundingClientRect().width || 360);
+      for (const [c, r] of rayons) { const rr = r * Math.max(0.6, Math.min(2.2, k)); c.setAttribute("r", rr.toFixed(1)); const t = c.nextElementSibling; if (t) { t.setAttribute("font-size", (12 * k).toFixed(1)); t.setAttribute("y", (rr + 13 * k).toFixed(1)); t.style.strokeWidth = (3 * k).toFixed(1) + "px"; } }
+      $$("line", svg).forEach((l) => l.style.strokeWidth = ((l.classList.contains("on") ? 2.4 : 1.2) * k).toFixed(2) + "px");
+    };
+    const appliquer = () => { svg.setAttribute("viewBox", vue.map((v) => v.toFixed(1)).join(" ")); tailles(); };
+    // hauteur du cadre adaptée à la forme de la carte (plus de grand vide, plus rien de coupé)
+    const ajusterCadre = () => { const w = svg.getBoundingClientRect().width || 360; svg.style.height = Math.round(Math.max(260, Math.min(window.innerHeight * 0.72, w * vb[3] / vb[2]))) + "px"; };
+    ajusterCadre(); tailles(); window.addEventListener("resize", () => { ajusterCadre(); tailles(); }, { once: true });
+    $("#carte-tout").onclick = () => { vue = [...vb]; appliquer(); };
     const choisir = (id) => {
       const voisins = new Set([id]);
-      $$("line", svg).forEach((l) => { const on = l.dataset.a === id || l.dataset.b === id; l.classList.toggle("on", on); if (on) { voisins.add(l.dataset.a); voisins.add(l.dataset.b); } });
+      $$("line", svg).forEach((l) => { const on = l.dataset.a === id || l.dataset.b === id; l.classList.toggle("on", on); if (on) { voisins.add(l.dataset.a); voisins.add(l.dataset.b); } }); tailles();
       $$(".noeud", svg).forEach((n) => { n.classList.toggle("estompe", !voisins.has(n.dataset.id)); n.classList.toggle("choisi", n.dataset.id === id); });
       const f = indexParId.get(id), liens = g.aretes.filter((e) => e.a === id || e.b === id);
       info.innerHTML = `<b><a href="#/f/${encodeURIComponent(id)}">${esc(f ? f.titre : "?")} ›</a></b><br>${liens.map((e) => { const o = indexParId.get(e.a === id ? e.b : e.a); return `${esc(e.rel)} — <a href="#/f/${encodeURIComponent(o ? o.id : "")}">${esc(o ? o.titre : "?")}</a>`; }).join("<br>") || "aucun lien"}`;
@@ -2129,7 +2171,7 @@
     const verifiees = etats.filter(dansMonde).length;
     return entete + `<section class="panneau">
       <div class="rangee">${[["graves", "Problèmes"], ...(miennes.size ? [["miennes", "⚠️ Mes fiches"]] : []), ["idees", "Idées"], ["tout", "Tout"]].map(([k, n]) => `<a class="btn petit${k === filtre ? " btn-or" : ""}" href="#/coherence?vue=problemes&g=${k}">${n}</a>`).join("")}
-        ${estMembre() ? `<button class="btn petit" id="coh-tout">🔎 Vérifier tout le wiki</button>` : ""}</div>
+        ${estMembre() ? `<button class="btn petit" id="coh-tout">🔎 Vérifier tout le wiki</button>` : ""}${estAdmin() ? `<button class="btn petit" id="coh-force" title="Revérifie toutes les fiches, même celles qui n'ont pas changé">♻️ Tout revérifier</button>` : ""}</div>
       <p class="discret petit-texte">${verifiees}/${fiches.length} fiches vérifiées · ${l.length} point${l.length > 1 ? "s" : ""} ouvert${l.length > 1 ? "s" : ""}.</p>
       <div id="coh-progres"></div>
       ${[...parFiche.entries()].map(([fid, ps]) => { const f = indexParId.get(fid); return `<div class="coh-groupe"><h3><a href="#/f/${encodeURIComponent(fid)}">${esc(f ? f.titre : "?")}</a> <span class="discret petit-texte">${ps.length}</span></h3>${ps.map((p) => htmlProbleme(p, null)).join("")}</div>`; }).join("") || `<p class="discret">✅ Aucun point ouvert.</p>`}
@@ -2138,31 +2180,54 @@
   pages.coherence.apres = async (_, params) => {
     brancherBrouillons(app);
     if ((params.get("vue") || "") === "carte") {
-      const [fiches, faits] = await Promise.all([api.listerFiches(), api.listerFaits()]);
-      const z = $("#carte-zone"); if (z) dessinerCarte(z, grapheDesLiens(fiches, faits));
+      const [fiches, faits, contenus] = await Promise.all([api.listerFiches(), api.listerFaits(), api.listerContenus ? api.listerContenus() : []]);
+      const z = $("#carte-zone"); if (z) dessinerCarte(z, grapheDesLiens(fiches, faits, contenus));
     }
     const fc = $("#form-canon"); if (fc) fc.onsubmit = (e) => { e.preventDefault(); location.hash = "#/coherence?vue=canon&q=" + encodeURIComponent(fc.q.value.trim()); };
     const liste = (await api.listerCoherence(null)) || [];
     brancherBoutonsCoherence(app, liste, () => router());
     const b = $("#coh-tout"); if (!b) return;
+    const bf = $("#coh-force"); if (bf) bf.onclick = () => { if (b.dataset.enCours) return; b.dataset.force = "1"; b.click(); };
     let stop = false;
     b.onclick = async () => {
       if (b.dataset.enCours) { stop = true; b.textContent = "Arrêt…"; return; }
       const fiches = await api.listerFiches(true), etats = new Map((await api.etatsCoherence()).map((e) => [e.fiche_id, e.verifie_le]));
       // d'abord les fiches jamais vérifiées ou modifiées depuis la dernière vérification
-      const a = fiches.filter((f) => !etats.has(f.id) || new Date(f.modifie_le) > new Date(etats.get(f.id)));
+      const a = fiches.filter((f) => !etats.has(f.id) || new Date(f.modifie_le) > new Date(etats.get(f.id)) || (b.dataset.force === "1"));
       if (!a.length) { toast("Toutes les fiches sont déjà vérifiées et n'ont pas changé."); return; }
       if (!confirm(`Vérifier ${a.length} fiche${a.length > 1 ? "s" : ""} ? Ça prend environ ${Math.ceil(a.length * 25 / 60)} min (laisse la page ouverte).`)) return;
       b.dataset.enCours = "1"; b.textContent = "⏹ Arrêter";
       const pr = $("#coh-progres"); let n = 0, pb = 0;
+      const ratees = [], force = b.dataset.force === "1";
+      const verifier = async (f, essai) => {
+        try { const r = await api.ia("coherence", { fiche_id: f.id, force }); pb += (r.problemes || []).filter((p) => p.fiche_id === f.id && p.gravite !== "suggestion").length; return true; }
+        catch (e) {
+          if (/surcharg|limite|429|déjà en cours/i.test(e.message)) { pr.innerHTML = `<p class="note erreur-note">⚠️ ${esc(e.message)} — pause d'une minute…</p>`; await new Promise((r) => setTimeout(r, 60000)); }
+          if (essai > 1) ratees.push({ f, err: e.message });
+          return false;
+        }
+      };
+      const reessayer = [];
       for (const f of a) {
         if (stop) break;
         pr.innerHTML = `<p class="note">🔎 ${n + 1}/${a.length} — ${esc(f.titre)}…</p>`;
-        try { const r = await api.ia("coherence", { fiche_id: f.id }); pb += (r.problemes || []).filter((p) => p.fiche_id === f.id && p.gravite !== "suggestion").length; }
-        catch (e) { if (/surcharg|limite|429/i.test(e.message)) { pr.innerHTML = `<p class="note erreur-note">⚠️ ${esc(e.message)} — pause d'une minute…</p>`; await new Promise((r) => setTimeout(r, 60000)); } }
+        if (!(await verifier(f, 1))) reessayer.push(f);
         n++; await new Promise((r) => setTimeout(r, 4000)); // laisse respirer l'IA gratuite
       }
-      toast(`Vérification terminée : ${n} fiche${n > 1 ? "s" : ""}, ${pb} point${pb > 1 ? "s" : ""} trouvé${pb > 1 ? "s" : ""}.`);
+      // deuxième essai pour les fiches qui ont raté (souvent les très longues)
+      for (const f of reessayer) {
+        if (stop) break;
+        pr.innerHTML = `<p class="note">🔁 Nouvel essai — ${esc(f.titre)}…</p>`;
+        await new Promise((r) => setTimeout(r, 8000));
+        await verifier(f, 2);
+      }
+      toast(`Vérification terminée : ${n - ratees.length} fiche${n - ratees.length > 1 ? "s" : ""} vérifiée${n - ratees.length > 1 ? "s" : ""}, ${pb} point${pb > 1 ? "s" : ""} trouvé${pb > 1 ? "s" : ""}${ratees.length ? `, ${ratees.length} ratée${ratees.length > 1 ? "s" : ""}` : ""}.`, ratees.length ? "erreur" : "ok");
+      delete b.dataset.enCours; delete b.dataset.force;
+      if (ratees.length) {
+        pr.innerHTML = `<div class="note erreur-note"><b>⚠️ ${ratees.length} fiche${ratees.length > 1 ? "s" : ""} n'${ratees.length > 1 ? "ont" : "a"} pas pu être vérifiée${ratees.length > 1 ? "s" : ""} :</b><ul>${ratees.map((x) => `<li><a href="#/f/${encodeURIComponent(x.f.id)}">${esc(x.f.titre)}</a> — <small>${esc(x.err)}</small></li>`).join("")}</ul>Relance « Vérifier tout le wiki » plus tard : seules celles-ci seront refaites.</div>`;
+        b.textContent = "🔎 Vérifier tout le wiki"; stop = false;
+        return;
+      }
       router();
     };
   };

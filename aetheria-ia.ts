@@ -675,7 +675,8 @@ async function verifierCoherence(profil, corps, fiches, monde, nomMonde) {
     problemes: await db(`coherence?or=(fiche_id.eq.${cible.id},fiches_liees.cs.{${cible.id}})&statut=eq.ouvert&order=cree_le.desc&select=*`),
     deja: true,
   });
-  if (etat && etat.empreinte === emp && !corps.force) return reponse({ ...(await lire()), inchange: true });
+  const nbFaits = ((await db(`canon_faits?fiche_id=eq.${cible.id}&select=id&limit=1`).catch(() => [])) || []).length;
+  if (etat && etat.empreinte === emp && nbFaits && !corps.force) return reponse({ ...(await lire()), inchange: true });
   if (etat && Date.now() - new Date(etat.verifie_le).getTime() < 20000) throw new ErreurIA("Vérification déjà en cours ou toute récente : réessaie dans quelques secondes.", 429);
   await db("coherence_etat?on_conflict=fiche_id", { method: "POST", headers: { Prefer: "resolution=merge-duplicates" }, body: JSON.stringify({ fiche_id: cible.id, empreinte: etat ? etat.empreinte : "en-cours", verifie_le: new Date().toISOString() }) });
 
@@ -694,9 +695,9 @@ async function verifierCoherence(profil, corps, fiches, monde, nomMonde) {
     if (f.canon_valide) s += 1;
     return s;
   };
-  const liees = fiches.map((f) => ({ f, s: score(f) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s).slice(0, 15).map((x) => x.f);
+  const liees = fiches.map((f) => ({ f, s: score(f) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s).slice(0, 10).map((x) => x.f);
   const titreDe = new Map(fiches.map((f) => [f.id, f.titre]));
-  const canonTxt = faitsAutres.filter((x) => !liees.some((l) => l.id === x.fiche_id)).slice(0, 2500)
+  const canonTxt = faitsAutres.filter((x) => !liees.some((l) => l.id === x.fiche_id)).slice(0, 1500)
     .map((x) => `- ${x.sujet} | ${x.relation} | ${x.valeur} (${titreDe.get(x.fiche_id) || "?"}${fiches.find((f) => f.id === x.fiche_id && f.canon_valide) ? ", canon validé" : ""})`).join("\n");
 
   // conflits par règles AVANT l'IA, avec les anciens faits de la cible (s'ils existent) : l'IA les confirme ou les écarte
@@ -705,13 +706,20 @@ async function verifierCoherence(profil, corps, fiches, monde, nomMonde) {
   const marque = (f) => (f.canon_valide ? " [CANON VALIDÉ]" : "");
   const messages = [{
     role: "user",
-    content: `# FICHE À VÉRIFIER${marque(cible)}\n${ficheTexte(cible, true, 60000)}\n\n# FICHES LIÉES\n${liees.map((f) => ficheTexte(f, true, 12000) + marque(f)).join("\n\n") || "(aucune)"}` +
+    content: `# FICHE À VÉRIFIER${marque(cible)}\n${ficheTexte(cible, true, 45000)}\n\n# FICHES LIÉES\n${liees.map((f) => ficheTexte(f, true, 6000) + marque(f)).join("\n\n") || "(aucune)"}` +
       `\n\n# CANON (faits des autres fiches)\n${canonTxt || "(pas encore de canon enregistré)"}` +
       `\n\n# CONFLITS TROUVÉS PAR LES RÈGLES\n${conflitsAvant.filter((c) => c.gravite !== "suggestion").map((c) => `- ${c.titre} — ${c.detail}`).join("\n") || "(aucun)"}` +
       `\n\n# CONSIGNE\n${CONSIGNE_COHERENCE(cible, nomMonde, fiches.filter((f) => f.categorie === "regles" && f.id !== cible.id).map((f) => `[[${f.titre}]] : ${nettoyer(`${f.resume || ""}\n${f.contenu || ""}`).slice(0, 4000)}`).join("\n\n").slice(0, 12000))}`,
   }];
-  const rep = await appelerIA(SYSTEME.replace(/Aetheria/g, nomMonde), messages);
-  const o = extraireJSON(rep.texte) || {};
+  const annuler = () => etat ? db(`coherence_etat?fiche_id=eq.${cible.id}`, { method: "PATCH", body: JSON.stringify({ verifie_le: etat.verifie_le }) }).catch(() => {}) : db(`coherence_etat?fiche_id=eq.${cible.id}`, { method: "DELETE" }).catch(() => {});
+  let rep;
+  try { rep = await appelerIA(SYSTEME.replace(/Aetheria/g, nomMonde), messages); }
+  catch (e) { await annuler(); throw e; }
+  const o = extraireJSON(rep.texte);
+  if (!o || typeof o !== "object" || !Array.isArray(o.faits) || !o.faits.length) {
+    await annuler();
+    throw new ErreurIA(`L'IA n'a pas rendu une réponse lisible pour « ${cible.titre} » (fiche peut-être trop longue). Réessaie : la fiche n'a pas été marquée comme vérifiée.`, 502);
+  }
   const faits = (Array.isArray(o.faits) ? o.faits : []).filter((x) => x && x.sujet && x.valeur).slice(0, 60).map((x) => ({
     fiche_id: cible.id, monde: cible.monde || monde, sujet: String(x.sujet).slice(0, 120), relation: RELATIONS.includes(String(x.relation)) ? String(x.relation) : "autre",
     valeur: String(x.valeur).slice(0, 200), annee: ["naissance", "mort", "evenement", "fondation", "destruction"].includes(String(x.relation)) ? anneeDe(x.valeur) : null, extrait: String(x.extrait || "").slice(0, 400) || null,

@@ -385,6 +385,11 @@
       const { data, error } = await this.sb.from("coherence_etat").select("fiche_id,verifie_le");
       return error ? [] : data;
     }
+    // textes des fiches (pour la carte des liens : liens [[…]] écrits dans les fiches)
+    async listerContenus() {
+      const { data, error } = await this.sb.from("fiches").select("id,contenu,resume");
+      return error ? [] : data;
+    }
     async listerFaits() {
       const { data, error } = await this.sb.from("canon_faits").select("fiche_id,sujet,relation,valeur,annee,extrait").limit(20000);
       return error ? [] : data;
@@ -630,6 +635,7 @@
     async majCoherence() {}
     async etatsCoherence() { return []; }
     async listerFaits() { return []; }
+    async listerContenus() { return this._lire().fiches.map((f) => ({ id: f.id, contenu: f.contenu || "", resume: f.resume || "" })); }
     async majCanon(id, v) { const d = this._lire(); const f = d.fiches.find((x) => x.id === id); if (f) { f.canon_valide = !!v; this._ecrire(); } }
 
     async listerProfils() { return [...this._lire().profils].sort((a, b) => a.pseudo.localeCompare(b.pseudo, "fr")); }
