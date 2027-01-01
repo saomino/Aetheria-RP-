@@ -394,6 +394,15 @@
       const { data, error } = await this.sb.from("canon_faits").select("fiche_id,sujet,relation,valeur,annee,extrait").limit(20000);
       return error ? [] : data;
     }
+    /* ---- Galerie des émojis (remplie par le bot Discord) ---- */
+    async listerEmotes() {
+      const { data, error } = await this.sb.from("emotes").select("id,nom,image,description,fiche_id,serveur,cree_par,discord_id,cree_le").order("cree_le", { ascending: false }).limit(600);
+      return error ? null : data; // null : table pas encore créée
+    }
+    async supprimerEmote(id) {
+      const { error } = await this.sb.from("emotes").delete().eq("id", id);
+      erreur(error);
+    }
     async majCanon(id, valide) {
       const { error } = await this.sb.from("fiches").update({ canon_valide: !!valide }).eq("id", id);
       erreur(error);
@@ -635,6 +644,8 @@
     async majCoherence() {}
     async etatsCoherence() { return []; }
     async listerFaits() { return []; }
+    async listerEmotes() { return []; }
+    async supprimerEmote() {}
     async listerContenus() { return this._lire().fiches.map((f) => ({ id: f.id, contenu: f.contenu || "", resume: f.resume || "" })); }
     async majCanon(id, v) { const d = this._lire(); const f = d.fiches.find((x) => x.id === id); if (f) { f.canon_valide = !!v; this._ecrire(); } }
 

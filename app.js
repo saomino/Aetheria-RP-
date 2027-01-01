@@ -125,6 +125,7 @@
     menu: '<circle cx="5.5" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="18.5" cy="12" r="1.3" fill="currentColor"/>',
     fleche: '<path d="M9 5l7 7-7 7"/>',
     bouclier: '<path d="M12 3l7 3v5c0 5-3 8.5-7 10-4-1.5-7-5-7-10V6z"/><path d="M9 12l2 2 4-4"/>',
+    emote: '<circle cx="12" cy="12" r="8.5"/><path d="M8.5 14.2c.9 1.3 2.1 2 3.5 2s2.6-.7 3.5-2"/><path d="M9 9.8h.01M15 9.8h.01" stroke-width="2.4"/>',
     plume: '<path d="M20 4C11 4 6 10 5 19"/><path d="M5 19c4-1 9-4 11-9"/><path d="M9 13h4"/>',
   };
   const icone = (n, cls = "ic") => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n] || ""}</svg>`;
@@ -138,7 +139,7 @@
       /^\/(wiki|c|f|nouveau|editer)/.test(route) ? "wiki" :
       route.startsWith("/recherche") ? "wiki" :
       route.startsWith("/des") ? "des" :
-      route.startsWith("/ia") || route.startsWith("/creer-ia") || route.startsWith("/coherence") ? "wiki" :
+      route.startsWith("/ia") || route.startsWith("/creer-ia") || route.startsWith("/coherence") || route.startsWith("/emotes") ? "wiki" :
       /^\/(joueurs|joueur)/.test(route) ? "joueurs" :
       route.startsWith("/roue") ? "roue" :
       route.startsWith("/jeux") ? "jeux" : "moi";
@@ -163,7 +164,7 @@
       </div>
       <div class="nav-laterale">
         <form class="nav-recherche" id="nav-recherche" role="search">${icone("chercher")}<input type="search" name="q" placeholder="Rechercher…" aria-label="Rechercher une fiche"></form>
-        <nav class="nav-liens" aria-label="Navigation principale">${tabs.map(lien).join("")}<a href="#/ia" class="nav-lien${route.startsWith("/ia") ? " actif" : ""}">${icone("ia")}<span>Assistant IA</span></a><a href="#/coherence" class="nav-lien${route.startsWith("/coherence") ? " actif" : ""}">${icone("bouclier")}<span>Gardien du canon</span></a></nav>
+        <nav class="nav-liens" aria-label="Navigation principale">${tabs.map(lien).join("")}<a href="#/ia" class="nav-lien${route.startsWith("/ia") ? " actif" : ""}">${icone("ia")}<span>Assistant IA</span></a><a href="#/coherence" class="nav-lien${route.startsWith("/coherence") ? " actif" : ""}">${icone("bouclier")}<span>Gardien du canon</span></a><a href="#/emotes" class="nav-lien${route.startsWith("/emotes") ? " actif" : ""}">${icone("emote")}<span>Émojis</span></a></nav>
         ${nouveau}
         ${m && m.profil ? `<div class="nav-moi">${esc(m.profil.pseudo || "")}${estAdmin() ? ` <span class="badge-admin">admin</span>` : ""}</div>` : ""}
       </div>`;
@@ -176,7 +177,7 @@
       fond.innerHTML = `<div class="feuille" role="dialog" aria-label="Plus">
         <div class="feuille-poignee"></div>
         ${nouveau ? `<div class="feuille-creer">${nouveau}</div>` : ""}
-        <nav class="feuille-liens">${[tabs[4], tabs[5]].map(lien).join("")}<a class="nav-lien" href="#/ia">${icone("ia")}<span>Assistant IA</span></a><a class="nav-lien" href="#/coherence">${icone("bouclier")}<span>Gardien du canon</span></a><a class="nav-lien" href="#/creer-ia">${icone("plume")}<span>Créer un personnage avec l'IA</span></a>${lien(tabs[6])}</nav>
+        <nav class="feuille-liens">${[tabs[4], tabs[5]].map(lien).join("")}<a class="nav-lien" href="#/ia">${icone("ia")}<span>Assistant IA</span></a><a class="nav-lien" href="#/coherence">${icone("bouclier")}<span>Gardien du canon</span></a><a class="nav-lien" href="#/emotes">${icone("emote")}<span>Émojis du RP</span></a><a class="nav-lien" href="#/creer-ia">${icone("plume")}<span>Créer un personnage avec l'IA</span></a>${lien(tabs[6])}</nav>
       </div>`;
       const fermer = () => { fond.classList.remove("ouvert"); setTimeout(() => fond.remove(), 250); };
       fond.onclick = (e) => { if (e.target === fond || e.target.closest("a")) fermer(); };
@@ -701,6 +702,7 @@
       estMembre() ? ["#/creer-ia", "ia", "Créer avec l'IA", "Un personnage cohérent avec le lore"] : null,
       ["#/ia", "wiki", "Assistant IA", "Questions sur le lore"],
       ["#/coherence", "bouclier", "Gardien du canon", "Incohérences, chronologie, canon"],
+      ["#/emotes", "emote", "Émojis du RP", "Créés par le bot d'après les fiches"],
       ["#/des", "des", "Lancer les dés", "Attaque, défense, soutien"],
     ].filter(Boolean);
     return `
@@ -2114,6 +2116,50 @@
       const p = pos.get(f.id); vue = [p.x - 220, p.y - 170, 440, 340]; appliquer(); choisir(f.id);
     };
   }
+
+  /* ---------------- Galerie des émojis (créés par le bot Discord) ---------------- */
+  pages.emotes = async (_, params) => {
+    document.title = "Émojis — " + CFG.NOM_SITE;
+    const [fiches, liste] = await Promise.all([majIndexTitres(), api.listerEmotes()]);
+    const entete = `<section class="page-entete"><h1>😀 Émojis du RP</h1>
+      <p class="discret">Dessinés par le bot Discord, souvent d'après l'image et la description d'une fiche. Sur Discord : <code>!emote Shen qui rigole</code> ou <code>!emote crée un hibou fâché</code>, puis <code>!emote ajoute 1</code> pour le mettre sur le serveur.</p></section>`;
+    if (liste === null) return entete + `<p class="note">Pas encore installé : l'admin doit envoyer <code>coherence.sql</code> sur GitHub (le workflow crée la galerie tout seul).</p>`;
+    const ids = new Set(fiches.map((f) => f.id));
+    const duMonde = liste.filter((e) => !e.fiche_id || ids.has(e.fiche_id) || !indexParId.get(e.fiche_id));
+    const ficheDe = (e) => e.fiche_id && indexParId.get(e.fiche_id);
+    const filtre = params.get("f") || "tout", q = (params.get("q") || "").trim();
+    const nq = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    let l = duMonde;
+    if (filtre === "fiches") l = l.filter(ficheDe);
+    if (filtre === "discord") l = l.filter((e) => e.discord_id);
+    if (q) l = l.filter((e) => nq(`${e.nom} ${e.description} ${(ficheDe(e) || {}).titre || ""}`).includes(nq(q)));
+    const nbFiches = new Set(duMonde.map((e) => e.fiche_id).filter(Boolean)).size;
+    const lienF = (k) => `#/emotes?f=${k}${q ? "&q=" + encodeURIComponent(q) : ""}`;
+    const carte = (e) => {
+      const f = ficheDe(e);
+      return `<article class="emote-carte">
+        <div class="emote-img">${urlSure(e.image) ? `<img src="${esc(e.image)}" alt=":${esc(e.nom)}:" loading="lazy">` : "😶"}</div>
+        <div class="emote-nom"><code>:${esc(e.nom)}:</code>${e.discord_id ? ` <span class="etq-emote" title="Ajouté au serveur Discord">✅ Discord</span>` : ""}</div>
+        ${f ? `<a class="emote-fiche" href="#/f/${encodeURIComponent(f.id)}">${urlSure(f.image_url) ? `<img src="${esc(f.image_url)}" alt="" loading="lazy">` : ""}<span>${esc(f.titre)}</span></a>` : ""}
+        ${e.description ? `<p class="emote-desc">« ${esc(e.description)} »</p>` : ""}
+        <div class="emote-pied"><span class="discret">${esc(dateFr(e.cree_le))}${e.cree_par ? " · " + esc(e.cree_par) : ""}</span>
+          <span><a class="btn petit" href="${esc(e.image)}" download="${esc(e.nom)}.png" title="Télécharger">⬇</a>${estAdmin() ? ` <button class="btn petit" data-suppr-emote="${esc(e.id)}" title="Supprimer de la galerie">🗑</button>` : ""}</span></div>
+      </article>`;
+    };
+    return entete + `
+      <form class="rangee emote-recherche" id="form-emotes"><input type="search" name="q" value="${esc(q)}" placeholder="Chercher un émoji, un personnage…"><button class="btn">Chercher</button></form>
+      <div class="rangee">${[["tout", `Tous (${duMonde.length})`], ["fiches", `D'après une fiche (${nbFiches} fiche${nbFiches > 1 ? "s" : ""})`], ["discord", "Sur Discord"]].map(([k, n]) => `<a class="btn petit${k === filtre ? " btn-or" : ""}" href="${lienF(k)}">${esc(n)}</a>`).join("")}</div>
+      ${l.length ? `<div class="emote-grille">${l.map(carte).join("")}</div>` : vide(duMonde.length ? "Aucun émoji ne correspond." : "Aucun émoji pour l'instant. Sur Discord, écris <code>!emote crée …</code> ou <code>!emote</code> suivi du nom d'une fiche.")}`;
+  };
+  pages.emotes.apres = (_, params) => {
+    const fo = $("#form-emotes");
+    if (fo) fo.onsubmit = (e) => { e.preventDefault(); const f = params.get("f"); location.hash = "#/emotes?" + (f ? "f=" + f + "&" : "") + "q=" + encodeURIComponent(fo.q.value.trim()); };
+    $$("[data-suppr-emote]").forEach((b) => b.onclick = async () => {
+      if (!confirm("Supprimer cet émoji de la galerie ? (il reste sur Discord s'il y a été ajouté)")) return;
+      try { await api.supprimerEmote(b.dataset.supprEmote); b.closest(".emote-carte").remove(); toast("Émoji supprimé de la galerie."); }
+      catch (e) { toast(e.message, "erreur"); }
+    });
+  };
 
   pages.coherence = async (_, params) => {
     await majIndexTitres();
@@ -6199,7 +6245,7 @@
     const routes = {
       "": [pages.accueil], wiki: [pages.wiki], c: [pages.categorie], f: [pages.fiche], nouveau: [pages.editeur], editer: [pages.editeur],
       recherche: [pages.recherche], joueurs: [pages.joueurs], joueur: [pages.joueur], connexion: [pages.connexion],
-      inscription: [pages.inscription], compte: [pages.compte], admin: [pages.admin], roue: [pages.roue], jeux: [pages.jeux], des: [pages.des], ia: [pages.ia], "creer-ia": [pages.creerIA], coherence: [pages.coherence],
+      inscription: [pages.inscription], compte: [pages.compte], admin: [pages.admin], roue: [pages.roue], jeux: [pages.jeux], des: [pages.des], ia: [pages.ia], "creer-ia": [pages.creerIA], coherence: [pages.coherence], emotes: [pages.emotes],
     };
     const [page] = routes[morceaux[0] || ""] || [null];
     const arg = morceaux[0] === "nouveau" ? null : morceaux[1];

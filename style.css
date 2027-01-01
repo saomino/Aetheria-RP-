@@ -1093,3 +1093,22 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--o
 .carte-info { margin: 8px 0; line-height: 1.6; }
 .carte-legende { display: flex; flex-wrap: wrap; gap: 12px; font: 0.8rem var(--ui); color: var(--texte-doux); }
 .carte-legende i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
+
+/* ---------- Galerie des émojis ---------- */
+.emote-recherche { margin: .4rem 0 .6rem; }
+.emote-recherche input { flex: 1; min-width: 0; }
+.emote-grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .8rem; margin-top: 1rem; }
+.emote-carte { display: flex; flex-direction: column; gap: .45rem; padding: .8rem; border: 1px solid var(--bord, rgba(201,168,98,.25)); border-radius: 14px; background: var(--carte, rgba(255,255,255,.03)); min-width: 0; }
+.emote-img { display: grid; place-items: center; aspect-ratio: 1; border-radius: 10px; font-size: 3rem;
+  background: repeating-conic-gradient(rgba(127,127,127,.12) 0 25%, transparent 0 50%) 50% / 18px 18px; }
+.emote-img img { width: 78%; height: 78%; object-fit: contain; image-rendering: auto; transition: transform .2s; }
+.emote-carte:hover .emote-img img { transform: scale(1.08); }
+.emote-nom { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; font-size: .85rem; word-break: break-all; }
+.etq-emote { font-size: .7rem; padding: .05rem .4rem; border-radius: 99px; background: rgba(80,180,110,.15); color: #6fcf8e; white-space: nowrap; }
+.emote-fiche { display: flex; align-items: center; gap: .4rem; font-size: .85rem; color: var(--or, #c9a862); text-decoration: none; min-width: 0; }
+.emote-fiche img { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; flex: none; }
+.emote-fiche span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.emote-desc { margin: 0; font-size: .78rem; opacity: .75; overflow-wrap: anywhere; }
+.emote-pied { margin-top: auto; display: flex; justify-content: space-between; align-items: center; gap: .3rem; font-size: .72rem; }
+.emote-pied > span:last-child { display: flex; gap: .25rem; flex: none; }
+.emote-pied > span:first-child { min-width: 0; }
